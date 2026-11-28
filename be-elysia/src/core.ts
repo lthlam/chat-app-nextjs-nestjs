@@ -3,10 +3,11 @@ import { jwt } from '@elysiajs/jwt';
 import { drizzle } from 'drizzle-orm/bun-sql';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import * as schema from './schema';
+import { databaseUrl } from './dburl';
 
 export const env = {
   PORT: Number(process.env.PORT ?? 3001),
-  DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/chat_app',
+  DATABASE_URL: databaseUrl(),
   JWT_SECRET: process.env.JWT_SECRET ?? 'your-secret-key',
   AUTH_RATE_LIMIT: Number(process.env.AUTH_RATE_LIMIT ?? 5),
 };
