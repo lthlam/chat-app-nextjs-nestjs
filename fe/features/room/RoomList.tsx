@@ -124,7 +124,7 @@ export function RoomList({ onRoomSelected }: RoomListProps) {
 
   return (
     <RoomListProvider value={contextValue}>
-      <div className="w-full md:w-[320px] bg-blue-50/70 border-r border-blue-100 flex flex-col h-full dark:bg-slate-900 dark:border-slate-700">
+      <div className="w-full md:w-[320px] bg-surface border-r border-border flex flex-col h-full ">
         <RoomListHeader />
         <RoomListTabs />
         <RoomListSubTabs />

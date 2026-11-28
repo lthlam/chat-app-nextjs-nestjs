@@ -10,7 +10,9 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@types/socket.io-client": "^1.4.36",
+    "@astryxdesign/core": "^0.7.17",
+    "@astryxdesign/theme-neutral": "^0.7.17",
+    "@stylexjs/stylex": "^0.19.2",
     "browser-image-compression": "^2.0.2",
     "framer-motion": "^12.38.0",
     "heic2any": "^0.0.4",
@@ -18,11 +20,11 @@
     "next": "16.2.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "socket.io-client": "^4.8.3",
     "swr": "^2.4.1",
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.17",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

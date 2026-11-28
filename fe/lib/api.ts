@@ -1,10 +1,14 @@
 // Type definitions
+import * as crypt from '@/lib/chatCrypto';
+import { deriveAuthSecret } from '@/lib/e2ee';
+
 export interface User {
   id: string;
   username: string;
   email: string;
   avatar_url?: string;
   status?: 'online' | 'offline' | 'away';
+  public_key?: string | null;
 }
 
 export interface AuthResponse {
@@ -29,6 +33,8 @@ export interface Room {
     is_unread_for_me?: boolean;
   } | null;
   created_at: string;
+  key_version?: number;
+  server_id?: string | null; // set for server text-channel rooms (kept out of the DM list)
 }
 
 export interface Message {
@@ -76,6 +82,9 @@ export interface Message {
     };
   }>;
   is_forwarded?: boolean;
+  encrypted?: boolean;
+  key_version?: number;
+  decrypt_failed?: boolean;
   mentions?: Array<Omit<User, 'email' | 'status'>>;
 }
 
@@ -118,7 +127,7 @@ export async function apiCall<T>(
   const responseText = await response.text();
 
   if (!response.ok) {
-    let errorMessage = `API Error (${response.status})`;
+    let errorMessage = `Lỗi máy chủ (${response.status})`;
     try {
       if (responseText) {
         const error = JSON.parse(responseText);
@@ -136,17 +145,21 @@ export async function apiCall<T>(
 
 // Auth API calls
 export const authApi = {
-  register: (username: string, email: string, password: string) =>
-    apiCall<AuthResponse>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ username, email, password }),
-    }),
+  register: async (username: string, email: string, password: string) => {
+    const { body, id } = await crypt.registerPayload(username, email, password);
+    const res = await apiCall<AuthResponse>('/auth/register', { method: 'POST', body: JSON.stringify(body) });
+    await crypt.startSession(res, password, id);
+    return res;
+  },
 
-  login: (email: string, password: string) =>
-    apiCall<AuthResponse>('/auth/login', {
+  login: async (email: string, password: string) => {
+    const res = await apiCall<AuthResponse>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
+      body: JSON.stringify({ email, password: await deriveAuthSecret(password, email) }),
+    });
+    await crypt.startSession(res, password);
+    return res;
+  },
 };
 
 // Users API calls
@@ -160,11 +173,16 @@ export const usersApi = {
       body: JSON.stringify(data),
     }),
 
-  changePassword: (userId: string, currentPassword: string, newPassword: string) =>
-    apiCall<{ message: string }>(`/users/${userId}/password`, {
+  changePassword: async (userId: string, currentPassword: string, newPassword: string) => {
+    const email = JSON.parse(localStorage.getItem('user') || '{}').email || '';
+    return apiCall<{ message: string }>(`/users/${userId}/password`, {
       method: 'PUT',
-      body: JSON.stringify({ currentPassword, newPassword }),
-    }),
+      body: JSON.stringify(await crypt.changePasswordPayload(email, currentPassword, newPassword)),
+    });
+  },
+
+  getPublicKey: (userId: string) => crypt.getUserPublicKey(userId),
+  getFingerprint: (userId: string) => crypt.getFingerprint(userId),
 
   search: (query: string) =>
     apiCall<User[]>(`/users/search?q=${encodeURIComponent(query)}`),
@@ -191,17 +209,16 @@ export const usersApi = {
 
 // Rooms API calls
 export const roomsApi = {
-  getRooms: () =>
-    apiCall<Room[]>('/rooms'),
+  getRooms: async () => Promise.all((await apiCall<Room[]>('/rooms')).map((r) => crypt.decryptRoom(r))),
 
-  getRoom: (roomId: string) =>
-    apiCall<Room>(`/rooms/${roomId}`),
+  getRoom: async (roomId: string) => crypt.decryptRoom(await apiCall<Room>(`/rooms/${roomId}`)),
 
-  createRoom: (data: any) =>
-    apiCall<Room>('/rooms', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+  // The room key wrap needs the new room id, so keys are uploaded right after creation (version 1).
+  createRoom: async (data: any) => {
+    const room = await apiCall<Room>('/rooms', { method: 'POST', body: JSON.stringify(data) });
+    await crypt.setupNewRoom(room.id, data.members || []);
+    return room;
+  },
 
   updateRoom: (roomId: string, data: any) =>
     apiCall<Room>(`/rooms/${roomId}`, {
@@ -214,16 +231,20 @@ export const roomsApi = {
       method: 'DELETE',
     }),
 
-  addMember: (roomId: string, userId: string) =>
-    apiCall<User>(`/rooms/${roomId}/members`, {
+  addMember: async (roomId: string, userId: string) => {
+    const res = await apiCall<User>(`/rooms/${roomId}/members`, {
       method: 'POST',
       body: JSON.stringify({ user_id: userId }),
-    }),
+    });
+    await crypt.shareKeyWith(roomId, userId);
+    return res;
+  },
 
-  removeMember: (roomId: string, userId: string) =>
-    apiCall(`/rooms/${roomId}/members/${userId}`, {
-      method: 'DELETE',
-    }),
+  removeMember: async (roomId: string, userId: string) => {
+    const res = await apiCall(`/rooms/${roomId}/members/${userId}`, { method: 'DELETE' });
+    await crypt.rotateAfterRemoval(roomId, userId);
+    return res;
+  },
 
   getMembers: (roomId: string) =>
     apiCall<User[]>(`/rooms/${roomId}/members`),
@@ -242,6 +263,26 @@ export const roomsApi = {
     apiCall<any[]>('/webrtc/ice-servers'),
 };
 
+const histCache = new Map<string, { at: number; msgs: Message[] }>();
+
+/** Pages up to ~500 recent messages (30s cache) and filters decrypted text. */
+async function searchRoom(roomId: string, query: string): Promise<Message[]> {
+  let h = histCache.get(roomId);
+  if (!h || Date.now() - h.at > 30_000) {
+    const msgs: Message[] = [];
+    let before: string | undefined;
+    for (let i = 0; i < 5; i++) {
+      const r = await messagesApi.getMessages(roomId, 100, before);
+      msgs.push(...r.data);
+      before = r.pagination.olderCursor;
+      if (!before || r.data.length === 0) break;
+    }
+    histCache.set(roomId, (h = { at: Date.now(), msgs }));
+  }
+  const q = query.toLowerCase();
+  return h.msgs.filter((m) => m.type === 'text' && !m.decrypt_failed && !m.deleted_at && m.content.toLowerCase().includes(q));
+}
+
 export const messagesApi = {
   getMessages: (roomId: string, limit = 50, beforeId?: string, afterId?: string) => {
     const url = `/messages/${roomId}?limit=${limit}` + 
@@ -256,7 +297,7 @@ export const messagesApi = {
         hasOlder?: boolean;
         hasNewer?: boolean;
       } 
-    }>(url);
+    }>(url).then(async (r) => ({ ...r, data: await crypt.decryptMsgs(r.data, roomId) }));
   },
 
   getMessagesAround: (
@@ -274,7 +315,9 @@ export const messagesApi = {
         hasOlder: boolean;
         hasNewer: boolean;
       } 
-    }>(`/messages/${roomId}/around/${messageId}?limit=${limit}&direction=${direction}`),
+    }>(`/messages/${roomId}/around/${messageId}?limit=${limit}&direction=${direction}`).then(
+      async (r) => ({ ...r, data: await crypt.decryptMsgs(r.data, roomId) }),
+    ),
 
   markRoomAsSeen: (roomId: string) =>
     apiCall<{
@@ -283,27 +326,34 @@ export const messagesApi = {
       updatedMessages: Message[];
     }>(`/messages/${roomId}/read`, {
       method: 'POST',
-    }),
+    }).then(async (r) => ({ ...r, updatedMessages: await crypt.decryptMsgs(r.updatedMessages, roomId) })),
 
   markAsDelivered: (messageId: string) =>
     apiCall<Message>(`/messages/${messageId}/delivered`, {
       method: 'POST',
-    }),
+    }).then((m) => crypt.decryptMsg(m)),
 
-  searchMessages: (roomId: string, query: string) =>
-    apiCall<Message[]>(`/messages/${roomId}/search?q=${encodeURIComponent(query)}`),
+  // Search is client-side over decrypted history (the server only sees ciphertext).
+  searchMessages: async (roomId: string, query: string) => searchRoom(roomId, query),
 
-  globalSearch: (query: string) =>
-    apiCall<Message[]>(`/messages/global-search?q=${encodeURIComponent(query)}`),
+  globalSearch: async (query: string) => {
+    const rooms = await roomsApi.getRooms();
+    const per = await Promise.all(
+      rooms.map(async (room) =>
+        (await searchRoom(String(room.id), query)).map((m) => ({ ...m, room }) as Message & { room: Room }),
+      ),
+    );
+    return per.flat().sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at)).slice(0, 100);
+  },
 
   getPinnedMessages: (roomId: string) =>
-    apiCall<Message[]>(`/messages/${roomId}/pinned`),
+    apiCall<Message[]>(`/messages/${roomId}/pinned`).then((ms) => crypt.decryptMsgs(ms, roomId)),
 
-  sendMessage: (roomId: string, content: string, replyToMessageId?: string, type: Message['type'] = 'text') =>
+  sendMessage: async (roomId: string, content: string, replyToMessageId?: string, type: Message['type'] = 'text') =>
     apiCall<Message>(`/messages/${roomId}`, {
       method: 'POST',
-      body: JSON.stringify({ content, replyToMessageId, type }),
-    }),
+      body: JSON.stringify({ ...(await crypt.encryptForRoom(roomId, content)), replyToMessageId, type }),
+    }).then((m) => crypt.decryptMsg(m, roomId)),
 
   uploadImage: async (file: File): Promise<{ imageUrl: string }> => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -326,7 +376,7 @@ export const messagesApi = {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || 'Upload failed');
+      throw new Error(error.message || 'Tải lên thất bại');
     }
 
     return response.json();
@@ -353,7 +403,7 @@ export const messagesApi = {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || 'Upload failed');
+      throw new Error(error.message || 'Tải lên thất bại');
     }
 
     return response.json();
@@ -380,17 +430,17 @@ export const messagesApi = {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || 'Upload failed');
+      throw new Error(error.message || 'Tải lên thất bại');
     }
 
     return response.json();
   },
 
-  editMessage: (messageId: string, content: string) =>
+  editMessage: async (messageId: string, content: string, roomId: string) =>
     apiCall<Message>(`/messages/${messageId}`, {
       method: 'PUT',
-      body: JSON.stringify({ content }),
-    }),
+      body: JSON.stringify(await crypt.encryptForRoom(roomId, content)),
+    }).then((m) => crypt.decryptMsg(m, roomId)),
 
   deleteMessage: (messageId: string) =>
     apiCall<void>(`/messages/${messageId}`, {
@@ -398,15 +448,15 @@ export const messagesApi = {
     }),
 
   addReaction: (messageId: string, emoji: string) =>
-    apiCall(`/messages/${messageId}/reactions`, {
+    apiCall<any>(`/messages/${messageId}/reactions`, {
       method: 'POST',
       body: JSON.stringify({ emoji }),
-    }),
+    }).then((m) => crypt.decryptMsg(m)),
 
   removeReaction: (reactionId: string) =>
-    apiCall<void>(`/messages/reactions/${reactionId}`, {
+    apiCall<any>(`/messages/reactions/${reactionId}`, {
       method: 'DELETE',
-    }),
+    }).then((m) => (m ? crypt.decryptMsg(m) : m)),
 
   pinMessage: (messageId: string) =>
     apiCall(`/messages/${messageId}/pin`, {
@@ -419,7 +469,7 @@ export const messagesApi = {
     }),
 
   getMedia: (roomId: string) =>
-    apiCall<Message[]>(`/messages/${roomId}/media`),
+    apiCall<Message[]>(`/messages/${roomId}/media`).then((ms) => crypt.decryptMsgs(ms, roomId)),
 
   getLinkPreview: (url: string) =>
     apiCall<{ url: string; title: string; description: string; image: string; siteName: string }>(
@@ -460,4 +510,47 @@ export const friendsApi = {
     apiCall<{ message: string }>(`/friends/${userId}`, {
       method: 'DELETE',
     }),
+};
+
+// ---- TeamSpeak-style servers (see docs/CONTRACT-TEAMSPEAK.md) ----
+export type ServerRole = 'owner' | 'admin' | 'mod' | 'member';
+export interface ServerInfo { id: string; name: string; owner_id: string; invite_code: string; created_at: string; my_role?: ServerRole; member_count?: number }
+export interface Channel { id: string; server_id: string; parent_id: string | null; name: string; type: 'category' | 'text' | 'voice'; position: number; max_users: number; room_id: string | null }
+export interface ServerMember { user: { id: string; username: string; avatar_url?: string }; role: ServerRole; nickname?: string | null }
+export interface VoiceOccupant { user: { id: string; username: string; avatar_url?: string }; muted: boolean; deafened: boolean; server_muted: boolean; screen?: boolean }
+export interface ServerDetail { server: ServerInfo; channels: Channel[]; members: ServerMember[]; voice: Record<string, VoiceOccupant[]> }
+export interface PendingKey { user_id: string; public_key: string; version: number }
+
+const json = (b: unknown) => JSON.stringify(b);
+export const serversApi = {
+  list: () => apiCall<ServerInfo[]>('/servers'),
+  get: (id: string) => apiCall<ServerDetail>(`/servers/${id}`),
+  // The server creates text-channel rooms without keys; the creating client bootstraps the v1 key (owner is the only member yet).
+  create: async (name: string) => {
+    const r = await apiCall<any>('/servers', { method: 'POST', body: json({ name }) });
+    const detail = await apiCall<ServerDetail>(`/servers/${r.server?.id ?? r.id}`);
+    for (const c of detail.channels) if (c.type === 'text' && c.room_id) await crypt.setupNewRoom(c.room_id, []);
+    return r;
+  },
+  join: (invite_code: string) => apiCall<any>('/servers/join', { method: 'POST', body: json({ invite_code }) }),
+  leave: (id: string) => apiCall(`/servers/${id}/leave`, { method: 'POST' }),
+  rename: (id: string, name: string) => apiCall<ServerInfo>(`/servers/${id}`, { method: 'PUT', body: json({ name }) }),
+  remove: (id: string) => apiCall(`/servers/${id}`, { method: 'DELETE' }),
+  regenerateInvite: (id: string) => apiCall<any>(`/servers/${id}/invite/regenerate`, { method: 'POST' }),
+  createChannel: async (id: string, d: { name: string; type: Channel['type']; parent_id?: string; max_users?: number }) => {
+    const c = await apiCall<Channel>(`/servers/${id}/channels`, { method: 'POST', body: json(d) });
+    if (c.type === 'text' && c.room_id) {
+      const members = await apiCall<{ id: string }[]>(`/rooms/${c.room_id}/members`);
+      await crypt.setupNewRoom(c.room_id, members.map((m) => m.id));
+    }
+    return c;
+  },
+  deleteChannel: (channelId: string) => apiCall(`/channels/${channelId}`, { method: 'DELETE' }),
+  setRole: (id: string, userId: string, role: ServerRole) =>
+    apiCall(`/servers/${id}/members/${userId}/role`, { method: 'PUT', body: json({ role }) }),
+  kick: (id: string, userId: string) => apiCall(`/servers/${id}/members/${userId}`, { method: 'DELETE' }),
+  ban: (id: string, user_id: string, reason?: string) => apiCall(`/servers/${id}/bans`, { method: 'POST', body: json({ user_id, reason }) }),
+  unban: (id: string, userId: string) => apiCall(`/servers/${id}/bans/${userId}`, { method: 'DELETE' }),
+  bans: (id: string) => apiCall<{ user_id: string; user?: { username: string }; reason?: string }[]>(`/servers/${id}/bans`),
+  pendingKeys: (roomId: string) => apiCall<PendingKey[]>(`/rooms/${roomId}/pending-keys`),
 };

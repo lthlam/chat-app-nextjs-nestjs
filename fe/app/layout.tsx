@@ -1,17 +1,6 @@
 import type { Metadata } from 'next';
-import { Inter, Roboto_Mono } from 'next/font/google';
 import './globals.css';
 import { ClientProvider } from './providers';
-
-const interSans = Inter({
-  variable: '--font-google-sans-fallback',
-  subsets: ['latin'],
-});
-
-const robotoMono = Roboto_Mono({
-  variable: '--font-google-mono',
-  subsets: ['latin'],
-});
 
 export const metadata: Metadata = {
   title: 'ChatSmile',
@@ -29,13 +18,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${interSans.variable} ${robotoMono.variable} h-full antialiased`}
+      data-theme="dark"
+      className="dark h-full antialiased"
       suppressHydrationWarning
     >
-      <body className="min-h-screen bg-violet-50 dark:bg-slate-950" suppressHydrationWarning>
+      <body className="min-h-screen" suppressHydrationWarning>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||(!t)){document.documentElement.classList.add('dark')}else{document.documentElement.classList.remove('dark')}}catch(e){}})()`,
+            __html: `(function(){try{var d=document.documentElement,l=localStorage.getItem('theme')==='light';d.classList.toggle('dark',!l);d.dataset.theme=l?'light':'dark'}catch(e){}})()`,
           }}
         />
         <ClientProvider>{children}</ClientProvider>

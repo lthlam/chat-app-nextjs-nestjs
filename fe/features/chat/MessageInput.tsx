@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { ChatComposer } from '@astryxdesign/core/Chat';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { useChatStore } from '@/store/chatStore';
 import { useAuthStore } from '@/store/authStore';
 import { getSocket } from '@/lib/socket';
-import { ImagePlus, Send, X, Mic, MapPin, Loader2 } from 'lucide-react';
+import { ImagePlus, X, Mic, MapPin, Loader2 } from 'lucide-react';
 import { useUiStore } from '@/store/uiStore';
 import { AudioRecorder } from '@/components/ui/AudioRecorder';
 import { messagesApi } from '@/lib/api';
@@ -13,6 +14,11 @@ import { useRoomMembers } from '@/hooks/useRoomMembers';
 
 
 export function MessageInput() {
+  // Warm the compression chunk so the first big-image send doesn't pay the import cost.
+  useEffect(() => {
+    const id = setTimeout(() => { void import('browser-image-compression'); }, 1500);
+    return () => clearTimeout(id);
+  }, []);
   const currentRoomId = useChatStore(s => s.currentRoomId);
   const replyingTo = useChatStore(s => s.replyingTo);
   const setReplyingTo = useChatStore(s => s.setReplyingTo);
@@ -119,15 +125,6 @@ export function MessageInput() {
     textInputRef.current?.focus();
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const payload = content.trim();
-    if (!payload) return;
-
-    await sendPayload(payload);
-    setContent('');
-  };
-
   const handleSendLocation = () => {
     if (!navigator.geolocation) {
       showToast('Trình duyệt không hỗ trợ định vị', 'error');
@@ -200,7 +197,8 @@ export function MessageInput() {
           // Allow larger original, we will compress it
           if (file.size > 15 * 1024 * 1024) throw new Error(`Ảnh gốc quá lớn (>15MB): ${file.name}`);
           
-          try {
+          // Small images are already cheap to upload: skip compression (saves ~0.5s per send).
+          if (file.size > 500 * 1024) try {
             const options = {
               maxSizeMB: 1, // Compress to ~1MB
               maxWidthOrHeight: 1600,
@@ -251,229 +249,179 @@ export function MessageInput() {
     }
   };
 
-  return (
-    <div className="bg-blue-100/70 p-2 max-[480px]:p-3 max-[420px]:p-2.5 max-[380px]:p-2 shadow-[0_-8px_24px_-20px_rgba(67,24,122,0.45)] dark:bg-slate-900 dark:border-slate-700">
-      <form onSubmit={handleSend} className="flex flex-col gap-2">
-        <AnimatePresence>
-          {replyingTo && (
-            <motion.div
-              initial={{ opacity: 0, height: 0, y: 10 }}
-              animate={{ opacity: 1, height: 'auto', y: 0 }}
-              exit={{ opacity: 0, height: 0, y: 10 }}
-              transition={{ duration: 0.2, ease: 'easeInOut' }}
-              className="overflow-hidden"
-            >
-              <div className="mb-2 w-full rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:bg-slate-800 dark:text-slate-200">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold truncate mb-1">
-                      Reply {replyingTo.sender?.username ? `to ${replyingTo.sender.username}` : ''}
-                    </p>
-                    <div className="flex items-center gap-2">
-                      {(() => {
-                        const r = replyingTo;
-                        const isImage = r.type === 'image' || (r.content && (
-                          r.content.startsWith('data:image/') ||
-                          /\/uploads\/chat\/.+\.(jpg|jpeg|png|gif|webp|svg)$/i.test(r.content) ||
-                          /\.(jpg|jpeg|png|gif|webp|svg)(\?.*)?$/i.test(r.content)
-                        ));
-                        const isAlbum = r.type === 'album';
+  const disabled = !currentRoomId || isAnyBlocked;
+  const blockedTip = 'Bạn không thể gửi tin nhắn';
+  const iconSize = 18;
+  const placeholder = isAnyBlocked ? (isBlocked ? 'Bạn đã chặn người dùng này' : 'Bạn đã bị chặn') : 'Nhập tin nhắn...';
 
-                        if (isImage && r.content) {
-                          return <img width={400} height={400} src={r.content} alt="Preview" className="h-10 w-10 rounded-lg object-cover bg-gray-200 shrink-0 shadow-sm" />;
-                        }
-                        if (isAlbum && r.content) {
-                          try {
-                            const urls = JSON.parse(r.content);
-                            return <img width={400} height={400} src={urls[0]} alt="Preview" className="h-10 w-10 rounded-lg object-cover bg-gray-200 shrink-0 shadow-sm" />;
-                          } catch {
-                            return null;
-                          }
-                        }
-                        return null;
-                      })()}
+  const handleChange = (val: string) => {
+    setContent(val);
+    handleTyping();
+    const lastAt = val.lastIndexOf('@');
+    if (lastAt !== -1) {
+      const textAfterAt = val.slice(lastAt + 1);
+      if (!textAfterAt.includes(' ')) {
+        setShowMentions(true);
+        setMentionSearch(textAfterAt);
+      } else {
+        setShowMentions(false);
+      }
+    } else {
+      setShowMentions(false);
+    }
+  };
 
-                      <p className="truncate opacity-80 text-[11px] min-w-0">
-                        {(() => {
-                          const r = replyingTo;
-                          if (r.deleted_at) return 'Tin nhắn đã bị xóa';
-                          const isImageOrAlbum = r.type === 'image' || r.type === 'album' || (r.content && (
-                             r.content.startsWith('data:image/') ||
-                             /\/uploads\/chat\/.+\.(jpg|jpeg|png|gif|webp|svg)$/i.test(r.content) ||
-                             /\.(jpg|jpeg|png|gif|webp|svg)(\?.*)?$/i.test(r.content)
-                          ));
-                          
-                          if (isImageOrAlbum) return '';
+  const submit = async (val: string) => {
+    const payload = val.trim();
+    if (!payload || isLoading) return;
+    await sendPayload(payload);
+    setContent('');
+  };
 
-                          if (r.type === 'video') return '[Video]';
-                          if (r.type === 'voice') return '[Tin nhắn thoại]';
-                          if (r.type === 'call') {
-                            return (r.content || '').includes(':video:') ? '[Cuộc gọi video]' : '[Cuộc gọi thoại]';
-                          }
-                          return r.content || 'Tin nhắn';
-                        })()}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setReplyingTo(null)}
-                    className="shrink-0 rounded-full p-1 text-blue-700 hover:bg-blue-100 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors self-start"
-                    title="Bỏ trả lời"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <div className="flex w-full gap-2 max-[420px]:gap-1.5 max-[380px]:gap-1 items-end">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*,video/*"
-          multiple
-          className="hidden"
-          onChange={handleFileSelect}
+  if (showRecorder) {
+    return (
+      <div className="bg-body p-2">
+        <AudioRecorder
+          roomId={currentRoomId || ''}
+          onSuccess={() => setShowRecorder(false)}
+          onCancel={() => setShowRecorder(false)}
         />
-        {!showRecorder && (
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={!currentRoomId || isUploading || isAnyBlocked}
-              className="p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-full transition disabled:opacity-30 disabled:cursor-not-allowed group/tooltip relative"
-            >
-              <ImagePlus className="w-6 h-6 max-[420px]:w-5 max-[420px]:h-5" />
-              <span className="pointer-events-none absolute bottom-full mb-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover/tooltip:opacity-100 z-50 dark:bg-slate-700">
-                {isAnyBlocked ? "Bạn không thể gửi tin nhắn" : "Gửi ảnh/video"}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowRecorder(true)}
-              disabled={!currentRoomId || isUploading || isAnyBlocked}
-              className="p-2 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/30 rounded-full transition disabled:opacity-30 disabled:cursor-not-allowed group/tooltip relative"
-            >
-              <Mic className="w-6 h-6 max-[420px]:w-5 max-[420px]:h-5" />
-              <span className="pointer-events-none absolute bottom-full mb-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover/tooltip:opacity-100 z-50 dark:bg-slate-700">
-                {isAnyBlocked ? "Bạn không thể gửi tin nhắn" : "Tin nhắn thoại"}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={handleSendLocation}
-              disabled={!currentRoomId || isUploading || isAnyBlocked}
-              className="p-2 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/30 rounded-full transition disabled:opacity-30 disabled:cursor-not-allowed group/tooltip relative"
-            >
-              <MapPin className="w-6 h-6 max-[420px]:w-5 max-[420px]:h-5" />
-              <span className="pointer-events-none absolute bottom-full mb-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover/tooltip:opacity-100 z-50 dark:bg-slate-700">
-                {isAnyBlocked ? "Bạn không thể gửi tin nhắn" : "Gửi vị trí"}
-              </span>
-            </button>
-          </div>
-        )}
+      </div>
+    );
+  }
 
-        {showRecorder ? (
-          <div className="flex-1">
-            <AudioRecorder 
-              roomId={currentRoomId || ''} 
-              onSuccess={() => setShowRecorder(false)} 
-              onCancel={() => setShowRecorder(false)} 
-            />
-          </div>
-        ) : (
-          <>
-          <div className="flex-1 relative">
-            {isUploading && (
-              <div className="absolute -top-7 left-2 flex items-center gap-1.5 px-2 py-0.5 bg-blue-50/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-t-lg border-x border-t border-blue-100 dark:border-slate-700 text-[10px] text-blue-600 dark:text-blue-400 font-bold animate-in fade-in slide-in-from-bottom-1">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                Đang gửi…
-              </div>
-            )}
-            <AnimatePresence>
-                {showMentions && currentRoom?.is_group_chat && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 10 }}
-                    className="absolute bottom-full left-0 mb-2 w-64 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-gray-100 dark:border-slate-700 overflow-hidden z-50 flex flex-col max-h-48"
+  return (
+    <div className="relative bg-body p-2 max-[480px]:p-2">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        className="hidden"
+        onChange={handleFileSelect}
+      />
+      {isUploading && (
+        <div className="absolute -top-6 left-4 flex items-center gap-1.5 px-2 py-0.5 bg-muted rounded-t-lg border-x border-t border-border text-[10px] text-secondary font-bold">
+          <Loader2 className="w-3 h-3 animate-spin" />
+          Đang gửi…
+        </div>
+      )}
+      {showMentions && currentRoom?.is_group_chat && (
+        <div className="absolute bottom-full left-4 mb-1 w-64 bg-surface rounded-xl shadow-xl border border-border overflow-hidden z-50 flex flex-col max-h-48">
+            <div className="overflow-y-auto p-1 text-sm">
+              {roomMembers
+                .filter(m => m.id !== user?.id && m.username.toLowerCase().includes(mentionSearch.toLowerCase()))
+                .map(member => (
+                  <button
+                    key={member.id}
+                    type="button"
+                    onClick={() => handleMentionSelect(member)}
+                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-tint-hover rounded-lg transition-colors"
                   >
-                    <div className="overflow-y-auto p-1 text-sm">
-                      {roomMembers
-                        .filter(m => m.id !== user?.id && m.username.toLowerCase().includes(mentionSearch.toLowerCase()))
-                        .map(member => (
-                          <button
-                            key={member.id}
-                            type="button"
-                            onClick={() => handleMentionSelect(member)}
-                            className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-blue-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
-                          >
-                            <div className="w-6 h-6 rounded-full overflow-hidden shrink-0">
-                              {member.avatar_url ? (
-                                <img width={400} height={400} src={member.avatar_url} alt="" className="w-full h-full object-cover" />
-                              ) : (
-                                <div className="w-full h-full bg-blue-500 text-white flex items-center justify-center text-[10px] font-bold">
-                                  {member.username.charAt(0).toUpperCase()}
-                                </div>
-                              )}
-                            </div>
-                            <span className="font-medium text-gray-900 dark:text-gray-100">{member.username}</span>
-                          </button>
-                        ))}
-                      {roomMembers.filter(m => m.id !== user?.id && m.username.toLowerCase().includes(mentionSearch.toLowerCase())).length === 0 && (
-                        <div className="px-3 py-2 text-gray-500 text-center">Không tìm thấy</div>
+                    <div className="w-6 h-6 rounded-full overflow-hidden shrink-0">
+                      {member.avatar_url ? (
+                        <img width={400} height={400} src={member.avatar_url} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full bg-accent text-on-accent flex items-center justify-center text-[10px] font-bold">
+                          {member.username.charAt(0).toUpperCase()}
+                        </div>
                       )}
                     </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <input
-                ref={textInputRef}
-                type="text"
-                value={content}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setContent(val);
-                  handleTyping();
-                  
-                  const lastAt = val.lastIndexOf('@');
-                  if (lastAt !== -1) {
-                    const textAfterAt = val.slice(lastAt + 1);
-                    if (!textAfterAt.includes(' ')) {
-                      setShowMentions(true);
-                      setMentionSearch(textAfterAt);
-                    } else {
-                      setShowMentions(false);
-                    }
-                  } else {
-                    setShowMentions(false);
-                  }
-                }}
-                placeholder={isAnyBlocked ? (isBlocked ? "Bạn đã chặn người dùng này" : "Bạn đã bị chặn") : "Nhập tin nhắn…"}
-                disabled={!currentRoomId || isAnyBlocked}
-                className="w-full px-5 py-2.5 max-[420px]:px-3 max-[420px]:py-2 rounded-full bg-white/95 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:bg-gray-100 dark:disabled:bg-slate-700/50 disabled:cursor-not-allowed text-black placeholder:text-gray-500 max-[420px]:text-sm dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400"
-              />
+                    <span className="font-medium text-primary ">{member.username}</span>
+                  </button>
+                ))}
+              {roomMembers.filter(m => m.id !== user?.id && m.username.toLowerCase().includes(mentionSearch.toLowerCase())).length === 0 && (
+                <div className="px-3 py-2 text-secondary text-center">Không tìm thấy</div>
+              )}
             </div>
-            
-            <button
-              type="submit"
-              disabled={!currentRoomId || isLoading || !content.trim() || isAnyBlocked}
-              className="p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-full transition disabled:opacity-30 group/tooltip relative"
-            >
-              <Send className="w-6 h-6 max-[420px]:w-5 max-[420px]:h-5" />
-              <span className="pointer-events-none absolute bottom-full mb-2 right-0 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover/tooltip:opacity-100 z-50 dark:bg-slate-700">
-                Gửi tin nhắn
-              </span>
-            </button>
-          </>
-        )}
         </div>
-      </form>
+      )}
+      <ChatComposer
+        value={content}
+        onChange={handleChange}
+        onSubmit={submit}
+        placeholder={placeholder}
+        isDisabled={disabled}
+        density="compact"
+        className="composer-inline"
+        drawer={
+          replyingTo ? (
+        <div className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-xs text-secondary ">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold truncate mb-1">
+                Trả lời {replyingTo.sender?.username ? replyingTo.sender.username : ''}
+              </p>
+              <div className="flex items-center gap-2">
+                {(() => {
+                  const r = replyingTo;
+                  const isImage = r.type === 'image' || (r.content && (
+                    r.content.startsWith('data:image/') ||
+                    /\/uploads\/chat\/.+\.(jpg|jpeg|png|gif|webp|svg)$/i.test(r.content) ||
+                    /\.(jpg|jpeg|png|gif|webp|svg)(\?.*)?$/i.test(r.content)
+                  ));
+                  const isAlbum = r.type === 'album';
+
+                  if (isImage && r.content) {
+                    return <img width={400} height={400} src={r.content} alt="Preview" className="h-10 w-10 rounded-lg object-cover bg-muted shrink-0 shadow-sm" />;
+                  }
+                  if (isAlbum && r.content) {
+                    try {
+                      const urls = JSON.parse(r.content);
+                      return <img width={400} height={400} src={urls[0]} alt="Preview" className="h-10 w-10 rounded-lg object-cover bg-muted shrink-0 shadow-sm" />;
+                    } catch {
+                      return null;
+                    }
+                  }
+                  return null;
+                })()}
+
+                <p className="truncate opacity-80 text-[11px] min-w-0">
+                  {(() => {
+                    const r = replyingTo;
+                    if (r.deleted_at) return 'Tin nhắn đã bị xóa';
+                    const isImageOrAlbum = r.type === 'image' || r.type === 'album' || (r.content && (
+                       r.content.startsWith('data:image/') ||
+                       /\/uploads\/chat\/.+\.(jpg|jpeg|png|gif|webp|svg)$/i.test(r.content) ||
+                       /\.(jpg|jpeg|png|gif|webp|svg)(\?.*)?$/i.test(r.content)
+                    ));
+                    
+                    if (isImageOrAlbum) return '';
+
+                    if (r.type === 'video') return '[Video]';
+                    if (r.type === 'voice') return '[Tin nhắn thoại]';
+                    if (r.type === 'call') {
+                      return (r.content || '').includes(':video:') ? '[Cuộc gọi video]' : '[Cuộc gọi thoại]';
+                    }
+                    return r.content || 'Tin nhắn';
+                  })()}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setReplyingTo(null)}
+              className="shrink-0 rounded-full p-1 text-secondary hover:bg-tint-hover transition-colors self-start"
+              title="Bỏ trả lời"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+          ) : undefined
+        }
+        sendActions={
+          <>
+            <IconButton variant="ghost" size="sm" label="Gửi ảnh/video" tooltip={isAnyBlocked ? blockedTip : 'Gửi ảnh/video'}
+              icon={<ImagePlus size={iconSize} />} isDisabled={disabled || isUploading} onClick={() => fileInputRef.current?.click()} />
+            <IconButton variant="ghost" size="sm" label="Tin nhắn thoại" tooltip={isAnyBlocked ? blockedTip : 'Tin nhắn thoại'}
+              icon={<Mic size={iconSize} />} isDisabled={disabled || isUploading} onClick={() => setShowRecorder(true)} />
+            <IconButton variant="ghost" size="sm" label="Gửi vị trí" tooltip={isAnyBlocked ? blockedTip : 'Gửi vị trí'}
+              icon={<MapPin size={iconSize} />} isDisabled={disabled || isUploading} onClick={handleSendLocation} />
+          </>
+        }
+      />
     </div>
   );
 }

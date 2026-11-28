@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@astryxdesign/core/IconButton';
 import React, { useRef, useEffect } from 'react';
 import { Pin, ChevronUp, ChevronDown, PinOff } from 'lucide-react';
 import { Message } from '@/lib/api';
@@ -38,12 +39,12 @@ export function PinnedMessagesList({
   return (
     <div 
       ref={containerRef}
-      className="relative bg-blue-50/80 px-4 py-1 dark:bg-slate-800/70 z-20"
+      className="relative bg-muted border-b border-border px-4 py-1 z-20"
     >
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex w-full items-center justify-between rounded-lg px-2 py-1 text-sm font-medium text-blue-700 transition hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-slate-700"
+        className="flex w-full items-center justify-between rounded-lg px-2 py-1 text-sm font-medium text-primary transition hover:bg-tint-hover "
       >
         <span className="flex items-center gap-2">
           <Pin className="h-4 w-4" />
@@ -59,7 +60,7 @@ export function PinnedMessagesList({
             animate={{ opacity: 1, height: 'auto', scaleY: 1 }}
             exit={{ opacity: 0, height: 0, scaleY: 0.95 }}
             transition={{ duration: 0.2, ease: 'easeInOut' }}
-            className="absolute left-0 right-0 top-full mt-0 origin-top overflow-hidden bg-white shadow-lg dark:bg-slate-900 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1)] rounded-b-2xl"
+            className="absolute left-0 right-0 top-full mt-0 origin-top overflow-hidden bg-surface shadow-lg shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1)] rounded-b-2xl"
           >
             <div className="max-h-36 space-y-1 overflow-y-auto p-2">
               {pinnedMessages.map((message) => {
@@ -90,7 +91,7 @@ export function PinnedMessagesList({
                       : message.content || 'Tin nhắn';
 
                 return (
-                  <div key={message.id} className="group flex items-center gap-2 rounded-md px-2 py-1.5 transition hover:bg-blue-100 dark:hover:bg-slate-700">
+                  <div key={message.id} className="group flex items-center gap-2 rounded-md px-2 py-1.5 transition hover:bg-tint-hover">
                     <button
                       type="button"
                       onClick={() => {
@@ -99,22 +100,15 @@ export function PinnedMessagesList({
                       }}
                       className="flex-1 text-left text-xs min-w-0"
                     >
-                      <span className="truncate block font-medium text-gray-700 dark:text-slate-200">
+                      <span className="truncate block font-medium text-primary ">
                         {message.sender?.username || 'Unknown'}
                       </span>
-                      <span className="truncate block text-gray-500 dark:text-slate-400">{preview}</span>
+                      <span className="truncate block text-secondary ">{preview}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onUnpin(message.id);
-                      }}
-                      className="p-1 rounded-full text-gray-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition opacity-0 group-hover:opacity-100"
-                      title="Bỏ ghim"
-                    >
-                      <PinOff className="h-3.5 w-3.5" />
-                    </button>
+                    <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition">
+                      <IconButton variant="ghost" size="sm" label="Bỏ ghim" tooltip="Bỏ ghim" icon={<PinOff size={14} />}
+                        onClick={(e) => { e.stopPropagation(); onUnpin(message.id); }} />
+                    </span>
                   </div>
                 );
               })}

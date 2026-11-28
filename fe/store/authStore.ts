@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { clearSocketAuth } from '@/lib/socket';
+import { endSession } from '@/lib/chatCrypto';
 import { useChatStore } from './chatStore';
 import { useUiStore } from './uiStore';
 
@@ -10,6 +11,7 @@ export interface User {
   avatar_url?: string;
   status?: 'online' | 'offline' | 'away';
   last_seen?: string;
+  public_key?: string | null;
 }
 
 export interface AuthStoreState {
@@ -86,6 +88,7 @@ export const useAuthStore = create<AuthStoreState>((set) => {
         localStorage.removeItem('user');
       }
       clearSocketAuth();
+      void endSession();
       useChatStore.getState().reset();
       useUiStore.getState().reset();
       set({ user: null, token: null });

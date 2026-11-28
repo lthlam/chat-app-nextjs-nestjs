@@ -6,6 +6,8 @@ import { useAuthStore } from '@/store/authStore';
 import { useSocketAuth } from '@/lib/useSocketAuth';
 import { useUiStore } from '@/store/uiStore';
 import { useRef } from 'react';
+import { useChatStore } from '@/store/chatStore';
+import { rotateAfterRemoval } from '@/lib/chatCrypto';
 
 export function GlobalSocketHandler() {
   // Initialize socket connection and auth
@@ -102,10 +104,20 @@ export function GlobalSocketHandler() {
     socket.on('audio-call-end', onCallEnd);
     socket.on('new-message', onNewMessage);
 
+    // Someone left/was removed: the (new) owner rotates the room key for the remaining members.
+    const onMemberRemoved = (p: { roomId: string; userId: string; newOwner?: { id: string } }) => {
+      const room: any = useChatStore.getState().rooms.find((r) => String(r.id) === String(p.roomId));
+      const ownerId = String(p.newOwner?.id ?? room?.owner?.id ?? '');
+      if (!user?.id || ownerId !== String(user.id) || String(p.userId) === String(user.id)) return;
+      rotateAfterRemoval(String(p.roomId), String(p.userId)).catch((err) => console.error('[E2EE] key rotation failed', err));
+    };
+    socket.on('room-member-removed', onMemberRemoved);
+
     return () => {
       socket.off('audio-call-request', onRequest);
       socket.off('audio-call-end', onCallEnd);
       socket.off('new-message', onNewMessage);
+      socket.off('room-member-removed', onMemberRemoved);
 
       if (ringtoneRef.current) {
         ringtoneRef.current.pause();

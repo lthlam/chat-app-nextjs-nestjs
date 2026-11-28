@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Unlock, UserPlus, UserMinus, Ban, X } from 'lucide-react';
+import { Unlock, UserPlus, UserMinus, Ban } from 'lucide-react';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Button } from '@astryxdesign/core/Button';
 import { usersApi, friendsApi } from '@/lib/api';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '@/store/authStore';
 import { useUiStore } from '@/store/uiStore';
 import { Avatar } from '@/components/ui/Avatar';
@@ -130,108 +131,34 @@ export function UserProfileModal({ user, isOpen, onClose, onBlockSuccess }: User
   };
 
   return (
-    <>
-      <AnimatePresence>
-        {isOpen && user && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={onClose}
-              className="absolute inset-0 bg-black/60 shadow-2xl backdrop-blur-sm"
-            />
-            
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              transition={{ duration: 0.3, ease: 'easeOut' }}
-              className="relative w-full max-w-[320px] overflow-hidden overscroll-contain rounded-[2.5rem] bg-white p-6 shadow-2xl dark:bg-slate-900 border border-slate-100 dark:border-white/10"
-            >
-              <button
-                onClick={onClose}
-                className="absolute top-4 right-4 p-2 rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors z-10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-
-              <div className="flex flex-col items-center gap-6">
-                {/* Avatar Section */}
-                <div className="flex flex-col items-center gap-3">
-                  <div className="relative">
-                    <Avatar 
-                      src={user.avatar_url} 
-                      name={user.username} 
-                      size={80} 
-                      className="ring-4 ring-blue-50/50 dark:ring-slate-800 shadow-xl" 
-                    />
-                  </div>
-
-                  <div className="text-center">
-                    <h3 className="text-xl font-bold text-gray-900 dark:text-slate-100">{user.username}</h3>
-                    <p className="text-xs font-medium text-gray-500 dark:text-slate-400">{user.email}</p>
-                  </div>
-                </div>
-
-                {/* Actions Row */}
-                <div className="w-full flex gap-2">
-                  {/* Friend Actions */}
-                  {!isFriend && !isPending && !isBlocked && (
-                    <button
-                      onClick={handleAddFriend}
-                      disabled={isLoading}
-                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold shadow-md hover:bg-blue-700 transition active:scale-[0.98] disabled:opacity-50"
-                    >
-                      <UserPlus className="w-4 h-4" />
-                      Kết bạn
-                    </button>
-                  )}
-
-                  {isPending && (
-                    <div className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-gray-100 text-gray-500 rounded-xl text-sm font-bold dark:bg-slate-800 dark:text-slate-400">
-                      Đã gửi
-                    </div>
-                  )}
-
-                  {isFriend && (
-                    <button
-                      onClick={handleRemoveFriend}
-                      disabled={isLoading}
-                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-sm font-bold hover:bg-slate-200 transition active:scale-[0.98] dark:bg-slate-800 dark:text-slate-400 group"
-                    >
-                      <UserMinus className="w-4 h-4 group-hover:scale-105 transition-transform duration-300" />
-                      Hủy kết bạn
-                    </button>
-                  )}
-
-                  {/* Block Actions */}
-                  {isBlocked ? (
-                    <button
-                      onClick={handleUnblock}
-                      disabled={isLoading}
-                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold shadow-md hover:bg-blue-700 transition active:scale-[0.98] group"
-                    >
-                      <Unlock className="w-4 h-4 group-hover:scale-105 transition-transform duration-300" />
-                      Bỏ chặn
-                    </button>
-                  ) : (
-                    <button
-                      onClick={handleBlock}
-                      disabled={isLoading}
-                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-sm font-bold hover:bg-slate-200 transition active:scale-[0.98] dark:bg-slate-800 dark:text-slate-400 group border border-slate-200 dark:border-slate-700"
-                    >
-                      <Ban className="w-4 h-4 group-hover:-rotate-6 transition-transform duration-300 opacity-70" />
-                      Chặn
-                    </button>
-                  )}
-
-                </div>
-              </div>
-            </motion.div>
+    <Dialog isOpen={isOpen && !!user} onOpenChange={(o) => { if (!o) onClose(); }} width={340}>
+      <DialogHeader title="Hồ sơ" onOpenChange={(o) => { if (!o) onClose(); }} />
+      {user && (
+        <div className="flex flex-col items-center gap-5 p-4">
+          <div className="flex flex-col items-center gap-3">
+            <Avatar src={user.avatar_url} name={user.username} size={72} />
+            <div className="text-center">
+              <h3 className="text-lg font-semibold text-primary">{user.username}</h3>
+              <p className="text-xs text-secondary">{user.email}</p>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
-    </>
+
+          <div className="w-full flex gap-2">
+            {!isFriend && !isPending && !isBlocked && (
+              <Button label="Kết bạn" variant="primary" icon={<UserPlus size={16} />} isDisabled={isLoading} onClick={handleAddFriend} width="100%" />
+            )}
+            {isPending && <Button label="Đã gửi" variant="secondary" isDisabled width="100%" />}
+            {isFriend && (
+              <Button label="Hủy kết bạn" variant="secondary" icon={<UserMinus size={16} />} isDisabled={isLoading} onClick={handleRemoveFriend} width="100%" />
+            )}
+            {isBlocked ? (
+              <Button label="Bỏ chặn" variant="primary" icon={<Unlock size={16} />} isDisabled={isLoading} onClick={handleUnblock} width="100%" />
+            ) : (
+              <Button label="Chặn" variant="secondary" icon={<Ban size={16} />} isDisabled={isLoading} onClick={handleBlock} width="100%" />
+            )}
+          </div>
+        </div>
+      )}
+    </Dialog>
   );
 }

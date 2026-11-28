@@ -5,7 +5,10 @@ import { useRoomList } from './RoomListContext';
 import { useChatStore } from '@/store/chatStore';
 import { FriendItem } from '@/features/friends/FriendItem';
 import { friendsApi, roomsApi } from '@/lib/api';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Dialog } from '@astryxdesign/core/Dialog';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { ListItem } from '@astryxdesign/core/List';
+import { Badge } from '@astryxdesign/core/Badge';
 import { Check, X } from 'lucide-react';
 
 export function RoomListFriends() {
@@ -82,27 +85,19 @@ export function RoomListFriends() {
     <>
       <div className="flex flex-col h-full overflow-hidden">
         {pendingRequests.length > 0 && (
-          <div className="p-3 border-b border-blue-100/50 dark:border-slate-800 shrink-0">
-            <button
+          <div className="p-3 border-b border-border shrink-0">
+            <ListItem
               onClick={() => setShowRequests(!showRequests)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 bg-white dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-slate-700/80 rounded-2xl border border-blue-100 dark:border-slate-700 transition shadow-sm group"
-            >
-              <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-slate-700 flex items-center justify-center text-xl group-hover:scale-110 transition-transform shadow-inner">
-                📬
-              </div>
-              <div className="text-left flex-1">
-                <p className="text-sm font-bold text-blue-600 dark:text-blue-400">Lời mời kết bạn</p>
-                <p className="text-[10px] text-gray-400 dark:text-slate-500 font-medium">Bạn có {pendingRequests.length} yêu cầu đang chờ</p>
-              </div>
-              <div className="w-6 h-6 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center shadow-md group-hover:rotate-12 transition-transform">
-                {pendingRequests.length}
-              </div>
-            </button>
+              startContent={<span className="text-xl">📬</span>}
+              label="Lời mời kết bạn"
+              description={`Bạn có ${pendingRequests.length} yêu cầu đang chờ`}
+              endContent={<Badge variant="info" label={String(pendingRequests.length)} />}
+            />
           </div>
         )}
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           {filteredFriends.length === 0 ? (
-            <div className="p-4 text-center text-gray-500 text-sm">No friends yet</div>
+            <div className="p-4 text-center text-secondary text-sm">Chưa có bạn bè</div>
           ) : (
             filteredFriends.map((friend) => (
               <FriendItem
@@ -115,72 +110,35 @@ export function RoomListFriends() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {showRequests && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowRequests(false)}
-              className="absolute inset-0 bg-black/55 shadow-2xl backdrop-blur-[2px]"
-            />
-            
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              transition={{ duration: 0.3, ease: 'easeOut' }}
-              className="relative w-full max-w-md overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
-            >
-              <div className="flex items-center justify-between border-b border-blue-100 bg-blue-50/80 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/90">
-                <h3 className="text-base font-bold text-gray-900 dark:text-slate-100">
-                  Lời mời kết bạn ({pendingRequests.length})
-                </h3>
-                <button
-                  onClick={() => setShowRequests(false)}
-                  className="rounded-full p-1 transition hover:bg-blue-100 dark:hover:bg-slate-700"
-                >
-                  <X className="h-5 w-5 text-gray-500 dark:text-slate-300" />
-                </button>
-              </div>
-
-              <div className="max-h-96 overflow-y-auto custom-scrollbar">
-                {pendingRequests.length === 0 ? (
-                  <div className="p-4 text-center text-sm text-gray-500 dark:text-slate-400">
-                    Không có lời mời kết bạn mới
-                  </div>
-                ) : (
-                  pendingRequests.map((req) => (
-                    <div key={req.id} className="border-b border-blue-100 p-3 text-sm last:border-b-0 dark:border-slate-700">
-                      <div className="flex items-center gap-2">
-                        <p className="min-w-0 flex-1 truncate font-medium text-gray-900 dark:text-slate-100">{req.sender.username}</p>
-                        <div className="ml-auto flex items-center gap-2">
-                          <button
-                            onClick={() => handleAcceptRequest(req.id)}
-                            className="flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-green-50 dark:hover:bg-green-900/30 group/btn"
-                            title="Accept"
-                          >
-                            <Check className="h-5 w-5 text-green-600 group-hover/btn:scale-110 transition-transform" />
-                          </button>
-                          <button
-                            onClick={() => handleRejectRequest(req.id)}
-                            className="flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-red-50 dark:hover:bg-red-900/30 group/btn"
-                            title="Reject"
-                          >
-                            <X className="h-5 w-5 text-red-600 group-hover/btn:scale-110 transition-transform" />
-                          </button>
-                        </div>
-                      </div>
-                      <p className="truncate text-xs text-gray-600 dark:text-slate-400">{req.sender.email}</p>
-                    </div>
-                  ))
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      <Dialog aria-label="Lời mời kết bạn" isOpen={showRequests} onOpenChange={setShowRequests} width={448} padding={0}>
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <h3 className="text-base font-bold text-primary">
+            Lời mời kết bạn ({pendingRequests.length})
+          </h3>
+          <IconButton variant="ghost" size="sm" label="Đóng" icon={<X size={16} />} onClick={() => setShowRequests(false)} />
+        </div>
+        <div className="max-h-96 overflow-y-auto custom-scrollbar">
+          {pendingRequests.length === 0 ? (
+            <div className="p-4 text-center text-sm text-secondary">
+              Không có lời mời kết bạn mới
+            </div>
+          ) : (
+            pendingRequests.map((req) => (
+              <ListItem
+                key={req.id}
+                label={req.sender.username}
+                description={req.sender.email}
+                endContent={
+                  <span className="flex items-center gap-1">
+                    <IconButton variant="ghost" size="sm" label="Chấp nhận" tooltip="Chấp nhận" icon={<Check size={16} className="text-success" />} onClick={() => handleAcceptRequest(req.id)} />
+                    <IconButton variant="ghost" size="sm" label="Từ chối" tooltip="Từ chối" icon={<X size={16} className="text-error" />} onClick={() => handleRejectRequest(req.id)} />
+                  </span>
+                }
+              />
+            ))
+          )}
+        </div>
+      </Dialog>
     </>
   );
 }

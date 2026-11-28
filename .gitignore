@@ -13,25 +13,25 @@ yarn-error.log*
 pnpm-debug.log*
 .pnpm-debug.log*
 
-# Backend (be)
-be/node_modules/
-be/dist/
-be/build/
-be/coverage/
-be/.nyc_output/
-be/.env
-be/.env.development.local
-be/.env.test.local
-be/.env.production.local
-be/.env.local
-be/.temp/
-be/.tmp/
-be/pids/
-be/*.pid
-be/*.seed
-be/*.pid.lock
-be/report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
-be/uploads/
+# Backend (be-elysia)
+be-elysia/node_modules/
+be-elysia/dist/
+be-elysia/build/
+be-elysia/coverage/
+be-elysia/.nyc_output/
+be-elysia/.env
+be-elysia/.env.development.local
+be-elysia/.env.test.local
+be-elysia/.env.production.local
+be-elysia/.env.local
+be-elysia/.temp/
+be-elysia/.tmp/
+be-elysia/pids/
+be-elysia/*.pid
+be-elysia/*.seed
+be-elysia/*.pid.lock
+be-elysia/report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+be-elysia/uploads/
 
 
 # Frontend (fe)

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { Avatar as AstryxAvatar, AvatarStatusDot } from '@astryxdesign/core/Avatar';
 
 interface AvatarProps {
   src?: string;
@@ -11,38 +12,25 @@ interface AvatarProps {
   showStatus?: boolean;
 }
 
-const sizeMap: Record<string, string> = {
-  'xs': 'w-6 h-6 text-[10px]',
-  'sm': 'w-8 h-8 text-xs',
-  'md': 'w-10 h-10 text-sm',
-  'lg': 'w-12 h-12 text-lg',
-  'xl': 'w-16 h-16 text-xl',
-  '2xl': 'w-20 h-20 text-2xl',
-};
+const sizes = [16, 20, 24, 32, 36, 40, 48, 60, 64, 72, 96, 128, 144, 180] as const;
+const sizeMap = { xs: 24, sm: 32, md: 40, lg: 48, xl: 64, '2xl': 72 } as const;
 
 export function Avatar({ src, name, size = 'md', className = '', status, showStatus = false }: AvatarProps) {
-
-  const currentSizeClass = typeof size === 'string' ? sizeMap[size] : '';
-  const customSizeStyle = typeof size === 'number' ? { width: size, height: size, fontSize: size / 2.5 } : {};
-
+  const px = typeof size === 'number' ? size : sizeMap[size];
+  const snapped = sizes.reduce((a, b) => (Math.abs(b - px) < Math.abs(a - px) ? b : a));
   return (
-    <div className={`relative flex-shrink-0 rounded-full ${currentSizeClass} ${className}`} style={customSizeStyle}>
-      <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-gradient-to-br from-blue-500 to-blue-600 text-white font-bold shadow-sm ring-1 ring-black/5 dark:ring-white/10">
-        {src ? (
-          <img width={400} height={400} src={src} alt={name || 'Avatar'} className="w-full h-full object-cover" />
-        ) : (
-          <span>{name ? name.charAt(0).toUpperCase() : '?'}</span>
-        )}
-      </div>
-
-      {showStatus && status && (
-        <span
-          className={`absolute -bottom-[2%] -right-[2%] rounded-full border-2 border-white dark:border-slate-900 ${
-            status === 'online' ? 'bg-green-500' : status === 'away' ? 'bg-yellow-500' : 'bg-gray-400'
-          }`}
-          style={{ width: '32%', height: '32%', minWidth: '12px', minHeight: '12px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}
-        />
-      )}
-    </div>
+    <span className={`inline-flex shrink-0 ${className}`}>
+      <AstryxAvatar
+        src={src || undefined}
+        name={name || '?'}
+        size={snapped}
+        tooltip={false}
+        status={
+          showStatus && status ? (
+            <AvatarStatusDot variant={status === 'online' ? 'success' : 'neutral'} label={status} />
+          ) : undefined
+        }
+      />
+    </span>
   );
 }

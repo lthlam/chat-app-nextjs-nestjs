@@ -1,5 +1,6 @@
 'use client';
 
+import { LockBadge } from '@/components/ui/Fingerprint';
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useChatStore } from '@/store/chatStore';
@@ -7,6 +8,7 @@ import { useAuthStore } from '@/store/authStore';
 import { usersApi } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { Phone, Settings, Video, Menu, ChevronLeft, Search } from 'lucide-react';
+import { Button } from '@astryxdesign/core/Button';
 import { Navbar } from '@/components/layout/Navbar';
 import { RoomList } from '@/features/room/RoomList';
 import { ChatMessages } from '@/features/chat/ChatMessages';
@@ -15,6 +17,13 @@ import { MessageInput } from '@/features/chat/MessageInput';
 const GroupSettingsModal = dynamic(() => import('@/features/room/GroupSettingsModal').then(mod => mod.GroupSettingsModal), { ssr: false });
 const UserProfileModal = dynamic(() => import('@/features/profile/UserProfileModal').then(mod => mod.UserProfileModal), { ssr: false });
 const RoomDetailsSidebar = dynamic(() => import('@/features/room/RoomDetailsSidebar').then(mod => mod.RoomDetailsSidebar), { ssr: false });
+import { ServerRail } from '@/features/server/ServerRail';
+import { ScreenViewer } from '@/features/server/ScreenViewer';
+import { ChannelTree } from '@/features/server/ChannelTree';
+import { VoiceCtx } from '@/features/server/VoiceContext';
+import { useServerStore } from '@/store/serverStore';
+import { useServerSocket } from '@/hooks/useServerSocket';
+import { useVoiceChannel } from '@/hooks/useVoiceChannel';
 import { useUiStore } from '@/store/uiStore';
 import { formatTimeAgo } from '@/utils/timeAgo';
 import { Avatar } from '@/components/ui/Avatar';
@@ -37,6 +46,11 @@ export function ChatLayout() {
   const setBlockedByUsers = useAuthStore((s) => s.setBlockedByUsers);
   const addBlockedByUser = useAuthStore((s) => s.addBlockedByUser);
   const removeBlockedByUser = useAuthStore((s) => s.removeBlockedByUser);
+  const activeServerId = useServerStore((s) => s.activeServerId);
+  const activeChannel = useServerStore((s) => Object.values(s.details).flatMap((d) => d.channels).find((c) => c.id === s.activeChannelId));
+  const addRoom = useChatStore((s) => s.addRoom);
+  useServerSocket(user?.id);
+  const voice = useVoiceChannel(user?.id);
   const [showSettings, setShowSettings] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
@@ -78,6 +92,12 @@ export function ChatLayout() {
     };
   }, [user, loadBlocked, updateUserStatus, addBlockedByUser, removeBlockedByUser]);
 
+  // Server text channels reuse the encrypted chat view; the room is not in /rooms, so register a local stub (hidden from the DM list).
+  useEffect(() => {
+    if (activeChannel?.room_id && !rooms.some((r) => r.id === activeChannel.room_id)) {
+      addRoom({ id: activeChannel.room_id, name: `# ${activeChannel.name}`, is_group_chat: true, server_id: activeChannel.server_id, created_at: '' });
+    }
+  }, [activeChannel, rooms, addRoom]);
   const currentRoom = rooms.find((r) => r.id === currentRoomId);
   const otherPerson = currentRoom?.members?.find((m: any) => String(m.id) !== String(user?.id));
   const isTargetBlocked = otherPerson && (blockedUsers.includes(otherPerson.id) || blockedByUsers.includes(otherPerson.id));
@@ -113,7 +133,7 @@ export function ChatLayout() {
       if (!payload?.roomId) return;
       removeRoom(payload.roomId);
       if (payload.reason === 'kicked') {
-        showToast('Ban da bi xoa khoi nhom nay.', 'info');
+        showToast('Bạn đã bị xóa khỏi nhóm này.', 'info');
       }
     };
     socket.on('room-removed', onRoomRemoved);
@@ -123,133 +143,115 @@ export function ChatLayout() {
   }, [removeRoom, showToast]);
 
   return (
-    <div className="flex h-screen max-[480px]:h-[100dvh] flex-col bg-white dark:bg-slate-950">
+    <VoiceCtx.Provider value={voice}>
+    <ScreenViewer />
+    <div className="flex h-screen max-[480px]:h-[100dvh] flex-col bg-body text-primary">
       <Navbar />
       <div className="flex flex-1 overflow-hidden relative">
-        {/* Column 1: Room List */}
-        <div className={`${isMobileRoomListOpen ? 'flex' : 'hidden'} md:flex h-full w-full md:w-auto shrink-0 transition`}>
-          <RoomList onRoomSelected={() => setIsMobileRoomListOpen(false)} />
+        {/* Column 1: Server rail + room / channel list */}
+        <div className={`${isMobileRoomListOpen ? 'flex' : 'hidden'} md:flex h-full w-full md:w-auto shrink-0 border-r border-border`}>
+          <ServerRail />
+          {activeServerId ? <ChannelTree /> : <RoomList onRoomSelected={() => setIsMobileRoomListOpen(false)} />}
         </div>
 
-        {/* Column 2 & 3: Chat Area + Sidebar Wrapper */}
-        <motion.div 
+        {/* Column 2 & 3: Chat area + details sidebar (slides over the list on mobile) */}
+        <motion.div
           layout
           className={`
-            fixed top-[56px] max-[480px]:top-[48px] max-[420px]:top-[44px] max-[380px]:top-[40px] inset-x-0 bottom-0 z-40 bg-white dark:bg-slate-950 flex transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]
+            absolute inset-0 z-40 bg-body flex transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]
             ${isMobileRoomListOpen ? 'translate-x-full' : 'translate-x-0'}
-            md:relative md:top-0 md:translate-x-0 md:z-0 flex-1 min-w-0
+            md:relative md:inset-auto md:translate-x-0 md:z-0 md:flex-1 min-w-0
           `}
         >
-          {/* Column 2: Chat Area */}
-          <motion.div 
-            layout
-            className="flex-1 flex flex-col min-w-0 border-r border-blue-100 dark:border-slate-800"
-          >
+          <motion.div layout className="flex-1 flex flex-col min-w-0 border-r border-border">
            {currentRoom ? (
              <>
-               <div className="px-4 max-[480px]:px-1.5 py-1.5 border-b border-blue-100 bg-blue-50/70 flex items-center justify-between dark:bg-slate-900 dark:border-slate-700 shrink-0">
+               <div className="px-4 max-[480px]:px-2 py-2 border-b border-border bg-surface flex items-center justify-between shrink-0">
                  <div className="flex items-center gap-3 min-w-0">
-                   <button
-                     onClick={() => {
-                       setIsMobileRoomListOpen(true);
-                       setCurrentRoomId(null);
-                     }}
-                     className="md:hidden p-1 text-blue-600 hover:bg-blue-50 dark:text-slate-300 dark:hover:bg-slate-800 rounded-full transition"
-                   >
-                     <ChevronLeft className="w-6 h-6" />
-                   </button>
-                    <Avatar 
-                      src={currentRoom.is_group_chat ? (currentRoom as any).avatar_url : otherPerson?.avatar_url} 
-                      name={displayName} 
-                      size="sm"
-                      status={!currentRoom.is_group_chat ? otherPerson?.status : undefined}
-                      showStatus={!currentRoom.is_group_chat}
-                    />
+                   <span className="md:hidden">
+                     <Button
+                       label="Quay lại"
+                       tooltip="Quay lại"
+                       variant="ghost"
+                       isIconOnly
+                       icon={<ChevronLeft size={20} />}
+                       onClick={() => {
+                         setIsMobileRoomListOpen(true);
+                         setCurrentRoomId(null);
+                       }}
+                     />
+                   </span>
+                   <Avatar
+                     src={currentRoom.is_group_chat ? (currentRoom as any).avatar_url : otherPerson?.avatar_url}
+                     name={displayName}
+                     size="sm"
+                     status={!currentRoom.is_group_chat ? otherPerson?.status : undefined}
+                     showStatus={!currentRoom.is_group_chat}
+                   />
 
                    <div className="min-w-0 flex flex-col">
-                     <h2 className="font-bold text-gray-900 dark:text-slate-100 truncate leading-tight">{displayName}</h2>
+                     <h2 className="flex items-center gap-1.5 font-semibold text-primary truncate leading-tight"><span className="truncate">{displayName}</span><LockBadge /></h2>
                      {!currentRoom.is_group_chat && otherPerson && (
-                       <span className="text-xs text-gray-500 dark:text-slate-400">
+                       <span className="text-xs text-secondary">
                          {otherPerson.status === 'online' ? 'Đang hoạt động' : formatTimeAgo(otherPerson.last_seen)}
                        </span>
                      )}
                    </div>
                  </div>
-                 
-                 <div className="flex items-center gap-2">
-                    {currentRoom.is_group_chat && (
-                      <button
-                        onClick={() => setShowSettings(true)}
-                        className="rounded-xl p-2 text-blue-600 transition hover:bg-blue-100 dark:text-slate-200 dark:hover:bg-slate-700 group/tooltip relative"
-                      >
-                        <Settings className="h-5 w-5" />
-                        <span className="pointer-events-none absolute top-full mt-2 right-0 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover/tooltip:opacity-100 z-50 dark:bg-slate-700">
-                          Cài đặt nhóm
-                        </span>
-                      </button>
+
+                 <div className="flex items-center gap-1">
+                    {currentRoom.is_group_chat && !(currentRoom as any).server_id && (
+                      <Button label="Cài đặt nhóm" tooltip="Cài đặt nhóm" variant="ghost" isIconOnly icon={<Settings size={18} />} onClick={() => setShowSettings(true)} />
                     )}
 
                     {!currentRoom.is_group_chat && currentRoomId && (
-                      <div className="flex items-center gap-2">
-                        <button
+                      <>
+                        <Button
+                          label="Gọi video"
+                          tooltip={isTargetBlocked ? 'Bạn đã chặn người dùng này' : 'Gọi video'}
+                          variant="ghost"
+                          isIconOnly
+                          icon={<Video size={18} />}
+                          isDisabled={!!isTargetBlocked}
                           onClick={() => openCallWindow(currentRoomId, 'offerer', 'video')}
-                          disabled={isTargetBlocked}
-                          className={`p-2 rounded-full transition group/tooltip relative ${
-                            isTargetBlocked 
-                              ? 'text-gray-400 cursor-not-allowed opacity-50' 
-                              : 'text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20'
-                          }`}
-                        >
-                          <Video className="w-5 h-5 md:w-6 md:h-6" />
-                          <span className="pointer-events-none absolute top-full mt-2 right-0 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover/tooltip:opacity-100 z-50 dark:bg-slate-700">
-                            {isTargetBlocked ? "Bạn đã chặn người dùng này" : "Video Call"}
-                          </span>
-                        </button>
-                        <button
+                        />
+                        <Button
+                          label="Gọi thoại"
+                          tooltip={isTargetBlocked ? 'Bạn đã chặn người dùng này' : 'Gọi thoại'}
+                          variant="ghost"
+                          isIconOnly
+                          icon={<Phone size={18} />}
+                          isDisabled={!!isTargetBlocked}
                           onClick={() => openCallWindow(currentRoomId, 'offerer', 'audio')}
-                          disabled={isTargetBlocked}
-                          className={`p-2 rounded-full transition group/tooltip relative ${
-                            isTargetBlocked 
-                              ? 'text-gray-400 cursor-not-allowed opacity-50' 
-                              : 'text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20'
-                          }`}
-                        >
-                          <Phone className="w-5 h-5 md:w-5 md:h-5" />
-                          <span className="pointer-events-none absolute top-full mt-2 right-0 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover/tooltip:opacity-100 z-50 dark:bg-slate-700">
-                            {isTargetBlocked ? "Bạn đã chặn người dùng này" : "Audio Call"}
-                          </span>
-                        </button>
-                      </div>
+                        />
+                      </>
                     )}
 
-                    <button
+                    <Button
+                      label="Tìm kiếm tin nhắn"
+                      tooltip="Tìm kiếm tin nhắn"
+                      variant={isSearchOpen ? 'secondary' : 'ghost'}
+                      isIconOnly
+                      icon={<Search size={18} />}
                       onClick={() => setIsSearchOpen(!isSearchOpen)}
-                      className={`p-2 rounded-full transition group/tooltip relative ${isSearchOpen ? 'text-blue-600 bg-blue-50 dark:bg-slate-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-                    >
-                      <Search className="h-5 w-5 md:h-6 md:w-6" />
-                      <span className="pointer-events-none absolute top-full mt-2 right-0 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover/tooltip:opacity-100 z-50 dark:bg-slate-700">
-                        Tìm kiếm tin nhắn
-                      </span>
-                    </button>
-
-                    <button
+                    />
+                    <Button
+                      label="Thông tin cuộc trò chuyện"
+                      tooltip="Thông tin cuộc trò chuyện"
+                      variant={isSidebarOpen ? 'secondary' : 'ghost'}
+                      isIconOnly
+                      icon={<Menu size={18} />}
                       onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                      className={`p-2 rounded-full transition group/tooltip relative ${isSidebarOpen ? 'text-indigo-600 bg-indigo-50 dark:bg-slate-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-                    >
-                      <Menu className="h-5 w-5 md:h-6 md:w-6" />
-                      <span className="pointer-events-none absolute top-full mt-2 right-0 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover/tooltip:opacity-100 z-50 dark:bg-slate-700">
-                        Thông tin cuộc trò chuyện
-                      </span>
-                    </button>
+                    />
                   </div>
                </div>
                <ChatMessages />
                <MessageInput />
              </>
            ) : (
-             <div className="flex-1 flex flex-col items-center justify-center p-8 bg-blue-50/10 dark:bg-slate-900/10">
-               <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Chào mừng bạn!</h3>
-               <p className="text-gray-500 text-center max-w-sm">Hãy chọn một đoạn hội thoại bên trái để bắt đầu nhắn tin.</p>
+             <div className="flex-1 flex flex-col items-center justify-center p-8 bg-body">
+               <h3 className="text-xl font-semibold text-primary mb-2">Chào mừng bạn!</h3>
+               <p className="text-secondary text-center max-w-sm">Hãy chọn một đoạn hội thoại bên trái để bắt đầu nhắn tin.</p>
              </div>
            )}
           </motion.div>
@@ -296,5 +298,6 @@ export function ChatLayout() {
         )}
       </AnimatePresence>
     </div>
+    </VoiceCtx.Provider>
   );
 }

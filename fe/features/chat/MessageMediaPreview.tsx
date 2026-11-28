@@ -64,11 +64,11 @@ export function MessageMediaPreview({
   })();
 
   const replyQuoteClass = isCurrentUser
-    ? 'border-l-2 border-white/60 bg-white/10 text-white hover:bg-white/20'
-    : 'border-l-2 border-purple-500 bg-purple-500/10 text-purple-900 dark:text-purple-100 hover:bg-purple-500/20';
+    ? 'border-l-2 border-on-dark/60 bg-on-dark/10 text-on-dark hover:bg-on-dark/20'
+    : 'border-l-2 border-purple-vivid bg-purple-subtle text-purple-vivid hover:bg-purple-subtle';
 
   if (message.deleted_at) {
-    return <span className="text-gray-400 italic text-sm text-[10px]">Tin nhắn đã bị xóa</span>;
+    return <span className="text-secondary italic text-sm text-[10px]">Tin nhắn đã bị xóa</span>;
   }
 
   if (isImageMessage) {
@@ -82,27 +82,27 @@ export function MessageMediaPreview({
           >
             <div className="flex gap-2 items-center">
               <div className="flex-1 min-w-0">
-                <p className={`truncate font-bold ${isCurrentUser ? 'text-white' : 'text-purple-600 dark:text-purple-400'}`}>
+                <p className={`truncate font-bold ${isCurrentUser ? 'text-on-dark' : 'text-purple-vivid '}`}>
                   {replyPreviewSender}
                 </p>
                 <p className="truncate opacity-80">{replyPreviewContent}</p>
               </div>
               {(replyIsImage || replyIsAlbum || replyIsVideo) && replyToMessage.content && (
-                <div className="shrink-0 w-10 h-10 rounded overflow-hidden bg-black/10 relative">
+                <div className="shrink-0 w-10 h-10 rounded overflow-hidden bg-on-light/10 relative">
                   {replyIsVideo ? (
-                    <div className="w-full h-full relative border border-white/10">
+                    <div className="w-full h-full relative border border-on-dark/10">
                       <video src={`${replyToMessage.content}#t=0.1`} className="w-full h-full object-cover" preload="metadata" />
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/20">
-                        <Play className="w-4 h-4 text-white fill-white" />
+                      <div className="absolute inset-0 flex items-center justify-center bg-on-light/20">
+                        <Play className="w-4 h-4 text-on-dark fill-current" />
                       </div>
                     </div>
                   ) : replyIsImage ? (
-                    <img width={400} height={400} src={replyToMessage.content} alt="Reply" className="h-full w-full object-cover" />
+                    <img width={400} height={400} src={replyToMessage.content} alt="Ảnh được trả lời" className="h-full w-full object-cover" />
                   ) : (
                     (() => {
                       try {
                         const urls = JSON.parse(replyToMessage.content);
-                        return <img width={400} height={400} src={urls[0]} alt="Reply" className="h-full w-full object-cover" />;
+                        return <img width={400} height={400} src={urls[0]} alt="Ảnh được trả lời" className="h-full w-full object-cover" />;
                       } catch {
                         return null;
                       }
@@ -117,7 +117,7 @@ export function MessageMediaPreview({
         <button
           type="button"
           onClick={() => window.open(message.content, '_blank')}
-          className="block w-full max-w-[240px] max-h-[300px] max-[480px]:max-w-[50vw] rounded-xl overflow-hidden shadow-md focus:outline-none focus:ring-2 focus:ring-blue-400"
+          className="block w-full max-w-[240px] max-h-[300px] max-[480px]:max-w-[50vw] rounded-md overflow-hidden shadow-md focus:outline-none focus:ring-2 focus:ring-accent"
         >
           <img width={400} height={400}
             src={message.content}
@@ -140,14 +140,14 @@ export function MessageMediaPreview({
               setIsPlaying(!isPlaying);
             }
           }}
-          className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${isCurrentUser ? 'bg-white/20 hover:bg-white/30' : 'bg-purple-200 dark:bg-purple-800 hover:bg-purple-300 dark:hover:bg-purple-700'}`}
+          className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${isCurrentUser ? 'bg-on-dark/20 hover:bg-on-dark/30' : 'bg-purple-subtle hover:bg-purple-subtle '}`}
         >
           <span className="text-lg">{isPlaying ? '⏸️' : '▶️'}</span>
         </button>
         <div className="flex-1">
-          <div className="h-1.5 w-full bg-black/10 dark:bg-white/10 rounded-full relative overflow-hidden">
+          <div className="h-1.5 w-full bg-on-light/10 rounded-full relative overflow-hidden">
             <div 
-              className={`absolute inset-y-0 left-0 transition duration-100 ${isCurrentUser ? 'bg-white' : 'bg-purple-500'}`} 
+              className={`absolute inset-y-0 left-0 transition duration-100 ${isCurrentUser ? 'bg-surface' : 'bg-purple-subtle'}`} 
               style={{ width: `${progress}%` }} 
             />
           </div>
@@ -182,14 +182,14 @@ export function MessageMediaPreview({
         src={message.content}
         controls
         controlsList="nodownload"
-        className="max-w-[180px] md:max-w-[220px] max-[480px]:max-w-[50vw] rounded-xl shadow-md overflow-hidden bg-black"
+        className="max-w-[180px] md:max-w-[220px] max-[480px]:max-w-[50vw] rounded-md shadow-md overflow-hidden bg-on-light"
       />
     );
   }
 
   if (message.type === 'album') {
     return (
-      <div className="grid grid-cols-2 gap-1 max-w-[240px] max-[480px]:max-w-[50vw] rounded-xl overflow-hidden shadow-md">
+      <div className="grid grid-cols-2 gap-1 max-w-[240px] max-[480px]:max-w-[50vw] rounded-md overflow-hidden shadow-md">
         {(() => {
           try {
             const urls = JSON.parse(message.content);
@@ -198,7 +198,7 @@ export function MessageMediaPreview({
                 key={idx}
                 type="button"
                 onClick={() => window.open(url, '_blank')}
-                className="w-full h-28 block focus:outline-none focus:ring-2 focus:ring-blue-400"
+                className="w-full h-28 block focus:outline-none focus:ring-2 focus:ring-accent"
               >
                 <img width={400} height={400}
                   src={url}
@@ -219,11 +219,11 @@ export function MessageMediaPreview({
     const safeContent = message.content || ':video:0';
     return (
       <div className="flex items-center gap-3 py-1 min-w-[140px]">
-        <div className={`p-2.5 rounded-full flex items-center justify-center ${isCurrentUser ? 'bg-white/20' : 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400'}`}>
+        <div className={`p-2.5 rounded-full flex items-center justify-center ${isCurrentUser ? 'bg-on-dark/20' : 'bg-accent-muted text-accent '}`}>
           {isCurrentUser ? (
             <PhoneOutgoing className="w-4 h-4" />
           ) : (
-            <PhoneIncoming className="w-4 h-4 text-blue-600" />
+            <PhoneIncoming className="w-4 h-4 text-accent" />
           )}
         </div>
         <div className="flex flex-col">
@@ -256,7 +256,7 @@ export function MessageMediaPreview({
     return (
       <div className="flex flex-col gap-2 min-w-[200px] py-1">
         <div className="flex items-center gap-2 font-semibold text-xs">
-          <MapPin className="w-4 h-4 text-rose-500" />
+          <MapPin className="w-4 h-4 text-error" />
           <span className="opacity-90">Vị trí</span>
         </div>
 
@@ -264,12 +264,12 @@ export function MessageMediaPreview({
           type="button" 
           aria-label="Mở Google Maps" 
           onClick={() => window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank')}
-          className="rounded-xl overflow-hidden border border-blue-100 dark:border-slate-700 h-32 w-full relative group/map bg-blue-50 dark:bg-slate-800/50 flex flex-col items-center justify-center gap-2 hover:bg-blue-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400"
+          className="rounded-xl overflow-hidden border border-border h-32 w-full relative group/map bg-accent-muted flex flex-col items-center justify-center gap-2 hover:bg-accent-muted transition-colors focus:outline-none focus:ring-2 focus:ring-accent"
         >
-          <div className="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-900/30 flex items-center justify-center group-hover/map:scale-110 transition-transform">
-            <MapPin className="w-6 h-6 text-rose-500" />
+          <div className="w-12 h-12 rounded-full bg-error-muted flex items-center justify-center group-hover/map:scale-110 transition-transform">
+            <MapPin className="w-6 h-6 text-error" />
           </div>
-          <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">Xem trên bản đồ</span>
+          <span className="text-xs font-semibold text-accent ">Xem trên bản đồ</span>
         </button>
       </div>
     );
@@ -285,27 +285,27 @@ export function MessageMediaPreview({
         >
           <div className="flex gap-2 items-center">
             <div className="flex-1 min-w-0">
-              <p className={`truncate font-bold ${isCurrentUser ? 'text-white' : 'text-purple-600 dark:text-purple-400'}`}>
+              <p className={`truncate font-bold ${isCurrentUser ? 'text-on-dark' : 'text-purple-vivid '}`}>
                 {replyPreviewSender}
               </p>
               <p className="truncate opacity-80">{replyPreviewContent}</p>
             </div>
             {(replyIsImage || replyIsAlbum || replyIsVideo) && replyToMessage.content && (
-              <div className="shrink-0 w-10 h-10 rounded overflow-hidden bg-black/10 relative">
+              <div className="shrink-0 w-10 h-10 rounded overflow-hidden bg-on-light/10 relative">
                 {replyIsVideo ? (
-                  <div className="w-full h-full relative border border-white/10">
+                  <div className="w-full h-full relative border border-on-dark/10">
                     <video src={`${replyToMessage.content}#t=0.1`} className="w-full h-full object-cover" preload="metadata" />
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/20">
-                      <Play className="w-4 h-4 text-white fill-white" />
+                    <div className="absolute inset-0 flex items-center justify-center bg-on-light/20">
+                      <Play className="w-4 h-4 text-on-dark fill-current" />
                     </div>
                   </div>
                 ) : replyIsImage ? (
-                  <img width={400} height={400} src={replyToMessage.content} alt="Reply" className="h-full w-full object-cover" />
+                  <img width={400} height={400} src={replyToMessage.content} alt="Ảnh được trả lời" className="h-full w-full object-cover" />
                 ) : (
                   (() => {
                     try {
                       const urls = JSON.parse(replyToMessage.content);
-                      return <img width={400} height={400} src={urls[0]} alt="Reply" className="h-full w-full object-cover" />;
+                      return <img width={400} height={400} src={urls[0]} alt="Ảnh được trả lời" className="h-full w-full object-cover" />;
                     } catch {
                       return null;
                     }

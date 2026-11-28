@@ -58,7 +58,7 @@ export default function CallPage() {
   if (!hasHydrated || !user) return null;
 
   return (
-    <div className="flex flex-col items-center justify-center h-screen bg-black text-white p-0 sm:p-4 overflow-hidden">
+    <div className="flex flex-col items-center justify-center h-screen bg-on-light text-on-dark p-0 sm:p-4 overflow-hidden">
       <CallVideoRenderer
         callType={callType}
         isCallActive={isCallActive}

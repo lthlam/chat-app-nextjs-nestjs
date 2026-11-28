@@ -1,32 +1,20 @@
-@import "tailwindcss";
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
+@import '@astryxdesign/theme-neutral/fonts.css';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@astryxdesign/theme-neutral/theme.css';
+@import '@astryxdesign/core/tailwind-theme.css';
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* Dark mode is toggled by themeStore: it sets both .dark (Tailwind dark: variant) and data-theme (Astryx / first paint). */
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --app-bg: radial-gradient(circle at top, #f3e8ff 0%, #efe5ff 45%, #e8dcff 100%);
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-google-sans-fallback);
-  --font-mono: var(--font-google-mono);
-
-  /* Pastel purple theme mapped onto existing blue-* utility usage. */
-  --color-blue-50: #e8dcff;
-  --color-blue-100: #d8c0ff;
-  --color-blue-200: #c5a4ff;
-  --color-blue-300: #b183fb;
-  --color-blue-400: #9c66ec;
-  --color-blue-500: #8a57d7;
-  --color-blue-600: #7545bf;
-  --color-blue-700: #6135a6;
-
-  @keyframes sidebar-out {
-    from { transform: translateX(0); opacity: 1; }
-    to { transform: translateX(100%); opacity: 0; }
-  }
+@keyframes sidebar-out {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(100%); opacity: 0; }
 }
 
 @keyframes fade-in {
@@ -56,36 +44,12 @@
   animation: mobile-chat-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-    --app-bg: radial-gradient(circle at top, #111827 0%, #0f172a 45%, #020617 100%);
-  }
-}
-
-:root.dark {
-  --background: #0a0a0a;
-  --foreground: #ededed;
-  --app-bg: radial-gradient(circle at top, #111827 0%, #0f172a 45%, #020617 100%);
-}
-
-:root:not(.dark) {
-  --background: #ffffff;
-  --foreground: #171717;
-  --app-bg: radial-gradient(circle at top, #f3e8ff 0%, #efe5ff 45%, #e8dcff 100%);
-}
 
 html,
 body {
   min-height: 100%;
-  background: var(--app-bg);
-}
-
-body {
-  background: var(--app-bg);
-  color: var(--foreground);
-  font-family: 'Google Sans', var(--font-sans), Arial, Helvetica, sans-serif;
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
   margin: 0;
 }
 
@@ -109,3 +73,45 @@ textarea:disabled,
 }
 
 
+
+/* Chat composer on a single row: [input][actions + send] (body is the last child; drawer sits above it) */
+.composer-inline > div:last-child { flex-direction: row; align-items: flex-end; }
+.composer-inline > div:last-child > div:first-child { flex: 1 1 auto; min-width: 0; }
+.composer-inline > div:last-child > div:last-child { flex: none; }
+
+
+/* Light mode chat: tinted canvas so bubbles (white / soft blue) stand out */
+:root[data-theme="light"] .bg-body:has(.astryx-chat-message-bubble) { background-color: #e8ecf3; }
+:root[data-theme="light"] .astryx-chat-message-bubble[data-variant="filled"][data-sender="assistant"] {
+  background-color: #ffffff; color: #1b1b1b; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+:root[data-theme="light"] .astryx-chat-message-bubble[data-variant="filled"][data-sender="user"] {
+  background-color: #cfe0ff; color: #0f1b33;
+}
+:root[data-theme="light"] .astryx-item[data-selected] { background-color: #e3ebfb; background-image: none; }
+:root[data-theme="light"] .astryx-item[data-selected]:hover { background-color: #d8e4fa; background-image: none; }
+
+/* Chat list items: inset from the sidebar edges */
+.group > .astryx-item { margin: 2px 8px; width: calc(100% - 16px); border-radius: 12px; }
+
+/* New-message entrance (CSS only; replaces a framer-motion instance per message) */
+@keyframes msg-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.msg-enter { animation: msg-enter 0.25s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-enter, .sidebar-animate-in, .animate-fade-in { animation: none !important; }
+  * { transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Loading skeleton */
+@keyframes skeleton-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+.skeleton { background-color: rgba(127, 127, 127, 0.18); animation: skeleton-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* Media bubbles: no horizontal padding so images line up with text bubbles */
+.astryx-chat-message-bubble[data-variant="ghost"] { padding-inline: 0; }
+
+
+/* --color-tint-hover is an opaque white token; as a background it turns hovered items solid white in dark mode.
+   Use a translucent tint of the current text colour instead (works in light and dark). */
+.hover\:bg-tint-hover:hover { background-color: color-mix(in srgb, currentColor 10%, transparent); }

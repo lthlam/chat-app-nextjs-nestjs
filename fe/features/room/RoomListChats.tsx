@@ -33,11 +33,12 @@ export function RoomListChats() {
   const filteredRooms = useMemo(() => {
     return rooms
       .filter((room) => {
+        if ((room as any).server_id) return false; // server channel rooms live in the server view
         const nameMatch = getRoomDisplayName(room).toLowerCase().includes(deferredSearch);
         if (!nameMatch) return false;
         if (chatFilter === 'unread') return !!(room as any).last_message?.is_unread_for_me;
         if (chatFilter === 'groups') return !!(room as any).is_group_chat;
-        if (chatFilter === 'all') return !!(room as any).last_message;
+        if (chatFilter === 'all') return !!(room as any).last_message || !!(room as any).is_group_chat; // a freshly created group must not vanish until its first message
         return true;
       })
       .sort((a: any, b: any) => {
@@ -164,9 +165,16 @@ export function RoomListChats() {
   return (
     <div className="flex-1 overflow-y-auto custom-scrollbar" onScroll={handleChatListScroll}>
       {isLoading ? (
-        <div className="p-4 text-center text-gray-500">Đang tải…</div>
+        <div className="p-2 space-y-1" aria-busy="true" aria-label="Đang tải">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3 p-2">
+              <div className="skeleton h-10 w-10 rounded-full shrink-0" />
+              <div className="flex-1 space-y-2"><div className="skeleton h-3 w-1/3 rounded" /><div className="skeleton h-3 w-2/3 rounded" /></div>
+            </div>
+          ))}
+        </div>
       ) : filteredRooms.length === 0 ? (
-        <div className="p-4 text-center text-gray-500 text-sm">Không tìm thấy đoạn chat</div>
+        <div className="p-4 text-center text-secondary text-sm">Không tìm thấy đoạn chat</div>
       ) : (
         <>
           {visibleRooms.map((room) => (
@@ -181,7 +189,7 @@ export function RoomListChats() {
             />
           ))}
           {visibleRooms.length < filteredRooms.length && (
-            <div className="py-2 text-center text-xs text-gray-400">Cuộn để tải thêm…</div>
+            <div className="py-2 text-center text-xs text-secondary">Cuộn để tải thêm…</div>
           )}
         </>
       )}

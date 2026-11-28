@@ -14,7 +14,7 @@ export function useSocketAuth() {
     }
 
     if (socket.connected) socket.disconnect();
-    (socket as any).auth = { token };
+    socket.auth = { token };
     socket.connect();
     console.log('[SOCKET] 🔑 Connected with token');
   }, [token]);

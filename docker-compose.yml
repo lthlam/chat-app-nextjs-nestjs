@@ -14,19 +14,19 @@ services:
 
   backend:
     build:
-      context: ./be
+      context: ./be-elysia
       dockerfile: Dockerfile
     container_name: chat-be
     restart: always
-    env_file: ./be/.env
+    env_file: ./be-elysia/.env
     environment:
-      - DB_HOST=db
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/chat_app
     ports:
       - "3001:3001"
     depends_on:
       - db
     volumes:
-      - ./be/uploads:/app/uploads
+      - ./be-elysia/uploads:/app/uploads
 
   frontend:
     build:

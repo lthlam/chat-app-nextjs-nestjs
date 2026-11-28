@@ -18,8 +18,8 @@ export default function ChatPage() {
 
   if (!hasHydrated || !token) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-slate-50 dark:bg-slate-900">
-        <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-t-2 border-blue-600"></div>
+      <div className="flex h-screen w-full items-center justify-center bg-muted ">
+        <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-t-2 border-accent"></div>
       </div>
     );
   }

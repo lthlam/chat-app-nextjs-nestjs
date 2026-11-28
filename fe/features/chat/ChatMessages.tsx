@@ -1,5 +1,7 @@
 'use client';
 
+import { ChatSystemMessage } from '@astryxdesign/core/Chat';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import React, { useCallback, useRef, useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useChatStore } from '@/store/chatStore';
@@ -260,7 +262,7 @@ export function ChatMessages() {
           resultNodes.push(
             <span 
               key={`mention-${i}`} 
-              className="font-bold text-blue-700 dark:text-blue-300 bg-blue-200/40 dark:bg-blue-800/40 px-1.5 py-0.5 rounded-md border border-blue-300/30 dark:border-blue-600/30 transition hover:bg-blue-300/40 dark:hover:bg-blue-700/50 cursor-default"
+              className="font-bold text-accent bg-accent-muted px-1.5 py-0.5 rounded-md border border-accent/30 transition hover:bg-tint-hover cursor-default"
             >
               {part}
             </span>
@@ -300,7 +302,7 @@ export function ChatMessages() {
         }
         const matchedText = node.substring(match.index, match.index + unaccentedKeyword.length);
         segments.push(
-          <mark key={`mark-${nodeIdx}-${match.index}`} className="rounded bg-yellow-200 px-0.5 text-black">
+          <mark key={`mark-${nodeIdx}-${match.index}`} className="rounded bg-yellow-200 px-0.5 text-on-light">
             {matchedText}
           </mark>
         );
@@ -389,7 +391,7 @@ export function ChatMessages() {
         setPinnedMessages(prev => prev.filter(p => p.id !== id));
       } else {
         await messagesApi.pinMessage(id);
-        const msg = messages.find(m => m.id === id);
+        const msg = useChatStore.getState().messages.find(m => m.id === id);
         if (msg) setPinnedMessages(prev => {
           const exists = prev.some(p => p.id === id);
           if (exists) return prev;
@@ -401,7 +403,7 @@ export function ChatMessages() {
     } catch (error) {
       console.error('Toggle pin failed:', error);
     }
-  }, [messages, setMessages, setPinnedMessages, closeActionMenu]);
+  }, [setMessages, setPinnedMessages, closeActionMenu]);
 
   const handleDelete = useCallback(async (id: string) => {
     try {
@@ -487,15 +489,17 @@ export function ChatMessages() {
   const renderedMessages = useMemo(() => {
     if (isLoading) {
       return (
-        <div className="flex items-center justify-center h-full text-gray-400 font-medium">
-          Đang tải đoạn chat…
+        <div className="flex flex-col gap-3 py-2" aria-busy="true" aria-label="Đang tải đoạn chat">
+          {[['w-2/5', 'self-start'], ['w-1/2', 'self-end'], ['w-1/3', 'self-start'], ['w-3/5', 'self-end'], ['w-2/5', 'self-start']].map(([w, side], i) => (
+            <div key={i} className={`skeleton h-9 rounded-2xl ${w} ${side}`} />
+          ))}
         </div>
       );
     }
     if (messages.length === 0) {
       return (
-        <div className="flex items-center justify-center h-full text-gray-400 italic">
-          No messages yet. Say hi!
+        <div className="flex items-center justify-center h-full text-secondary italic">
+          Chưa có tin nhắn. Hãy chào nhau nhé!
         </div>
       );
     }
@@ -539,6 +543,13 @@ export function ChatMessages() {
         ? (new Date(nextMsg.created_at).getTime() - new Date(m.created_at).getTime()) / 1000 / 60 
         : Infinity;
       const hideTimestamp = isSameAsNext && timeDiffToNext < 5;
+      const prevMsg = messages[idx - 1];
+      const isFirstInGroup = !(
+        prevMsg &&
+        prevMsg.sender?.id === m.sender?.id &&
+        (new Date(m.created_at).getTime() - new Date(prevMsg.created_at).getTime()) / 60000 < 5 &&
+        getDateLabel(new Date(prevMsg.created_at)) === getDateLabel(new Date(m.created_at))
+      );
 
 
       const msgDate = new Date(m.created_at);
@@ -552,11 +563,7 @@ export function ChatMessages() {
       return (
         <React.Fragment key={m.id}>
           {showDateSeparator && (
-            <div className="flex items-center justify-center py-2 my-1">
-              <div className="px-3 py-0.5 rounded-full bg-gray-200/70 dark:bg-slate-700/70 text-[10px] font-semibold text-gray-500 dark:text-slate-400">
-                {dateLabel}
-              </div>
-            </div>
+            <ChatSystemMessage variant="divider">{dateLabel}</ChatSystemMessage>
           )}
           <MessageItem 
             message={m}
@@ -567,6 +574,7 @@ export function ChatMessages() {
             isActiveSearchTarget={m.id === activeSearchId}
             deferredSearchQuery={deferredSearchQuery}
             variant={hideTimestamp ? 'grouped' : 'default'}
+            isFirstInGroup={isFirstInGroup}
             onJumpToMessage={handleJumpToMessage}
             onOpenActionMenu={openActionMenu}
             onScheduleCloseActionMenu={scheduleCloseActionMenu}
@@ -609,11 +617,11 @@ export function ChatMessages() {
 
 
   if (!currentRoomId) {
-    return <div className="flex-1 flex items-center justify-center text-gray-500"><p>Select a chat to start messaging</p></div>;
+    return <div className="flex-1 flex items-center justify-center text-secondary"><p>Chọn một cuộc trò chuyện để bắt đầu nhắn tin</p></div>;
   }
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden relative bg-gradient-to-b from-white to-blue-50/50 dark:from-slate-950 dark:to-slate-900 transition-colors duration-300">
+    <div className="flex-1 flex flex-col overflow-hidden relative bg-body transition-colors duration-300">
       <AnimatePresence>
         {isSearchOpen && (
           <motion.div
@@ -652,21 +660,19 @@ export function ChatMessages() {
         className="flex-1 flex flex-col overflow-y-auto px-3 pt-3 pb-7 space-y-0.5 relative"
       >
         {!isLoading && messages.length > 0 && <div className="flex-1 min-h-0" />}
-        {isLoadingOlder && <div className="text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest py-2 shrink-0">Đang tải lịch sử…</div>}
+        {isLoadingOlder && <div className="text-center text-[10px] text-secondary font-bold uppercase tracking-widest py-2 shrink-0">Đang tải lịch sử…</div>}
         
         {renderedMessages}
 
         {isAnyBlocked && (
-          <div className="mx-auto my-4 max-w-[80%] rounded-2xl bg-slate-100/80 px-4 py-3 text-center backdrop-blur-sm dark:bg-slate-800/80">
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-              {isBlocked 
-                ? "Bạn đã chặn người dùng này. Bỏ chặn để gửi tin nhắn." 
-                : "Bạn không thể gửi tin nhắn cho người dùng này do bị chặn."}
-            </p>
-          </div>
+          <ChatSystemMessage>
+            {isBlocked
+              ? "Bạn đã chặn người dùng này. Bỏ chặn để gửi tin nhắn."
+              : "Bạn không thể gửi tin nhắn cho người dùng này do bị chặn."}
+          </ChatSystemMessage>
         )}
 
-        {isLoadingNewer && <div className="text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest py-2">Đang tải tin nhắn mới hơn…</div>}
+        {isLoadingNewer && <div className="text-center text-[10px] text-secondary font-bold uppercase tracking-widest py-2">Đang tải tin nhắn mới hơn…</div>}
         
         <div ref={messagesEndRef} />
       </div>
@@ -682,29 +688,32 @@ export function ChatMessages() {
       
       <AnimatePresence>
         {showScrollBottom && (
-          <motion.button
+          <motion.div
             initial={{ opacity: 0, scale: 0.5, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.5, y: 20 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={async () => {
-              if (hasNewerMessages) {
-                await loadLatest();
-                setTimeout(() => {
-                  messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-                }, 100);
-              } else {
-                messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-              }
-              setShowScrollBottom(false);
-            }}
-            className="absolute bottom-4 right-8 z-50 flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition-colors hover:bg-blue-700"
-            title="Nhảy tới tin nhắn mới nhất"
+            className="absolute bottom-4 right-8 z-50"
           >
-            <ChevronsDown className="h-6 w-6" />
-          </motion.button>
+            <IconButton
+              variant="primary"
+              elevation="med"
+              label="Nhảy tới tin nhắn mới nhất"
+              tooltip="Nhảy tới tin nhắn mới nhất"
+              icon={<ChevronsDown size={20} />}
+              onClick={async () => {
+                if (hasNewerMessages) {
+                  await loadLatest();
+                  setTimeout(() => {
+                    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+                  }, 100);
+                } else {
+                  messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+                }
+                setShowScrollBottom(false);
+              }}
+            />
+          </motion.div>
         )}
       </AnimatePresence>
 
