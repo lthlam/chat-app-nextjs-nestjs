@@ -174,6 +174,8 @@ export const roomsModule = new Elysia({ prefix: '/rooms' })
     }
     // idempotent: two clients racing to wrap the same key for a newcomer is harmless
     if (body.keys.length) await db.insert(roomKeys).values(body.keys.map((k) => ({ ...k, room_id: params.id, wrapper_id: user.id }))).onConflictDoNothing();
+    // tell the recipients a key is now available so they can re-decrypt what they already loaded
+    for (const k of body.keys) if (k.user_id !== user.id) hub.toUser(k.user_id, 'room-keys-updated', { roomId: params.id, version: k.version });
     return { success: true };
   }, { params: Id, body: t.Object({ keys: t.Array(t.Object({ user_id: t.String(uuid), version: t.Integer({ minimum: 1 }), wrapped_key: t.String({ minLength: 1 }) })) }) })
   .post('/:id/rotate-key', async ({ user, params, body }) => {

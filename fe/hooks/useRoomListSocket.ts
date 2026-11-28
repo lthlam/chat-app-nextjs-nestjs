@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { getSocket } from '@/lib/socket';
+import { roomsApi } from '@/lib/api';
+import { KEYS_UPDATED } from '@/lib/chatCrypto';
 
 interface UseRoomListSocketProps {
   userId?: string;
@@ -213,6 +215,14 @@ export function useRoomListSocket({
       }
     };
 
+    // key arrived (new / re-added member): refetch so previews that were undecryptable decrypt now
+    const onKeysUpdated = () => {
+      roomsApi.getRooms().then((fresh) => {
+        setRooms((prev: any[]) => prev.map((r: any) => fresh.find((f: any) => String(f.id) === String(r.id)) ?? r));
+      }).catch(() => {});
+    };
+    window.addEventListener(KEYS_UPDATED, onKeysUpdated);
+
     socket.on('new-message', handleNewMessage);
     socket.on('message-updated', handleMessageUpdated);
     socket.on('messages-seen', handleMessagesSeen);
@@ -222,6 +232,7 @@ export function useRoomListSocket({
     socket.on('friend-request-accepted', handleFriendRequestAccepted);
 
     return () => {
+      window.removeEventListener(KEYS_UPDATED, onKeysUpdated);
       socket.off('new-message', handleNewMessage);
       socket.off('message-updated', handleMessageUpdated);
       socket.off('messages-seen', handleMessagesSeen);

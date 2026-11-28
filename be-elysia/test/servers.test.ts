@@ -369,3 +369,29 @@ describe('screen share', () => {
     expect(await w1.waitFor('voice-state-changed', (d) => d.userId === M1.id && d.screen === true)).toBeTruthy();
   });
 });
+
+describe('server text channels: live delivery without opening the channel', () => {
+  test('fresh socket is in every text room; key-needed reaches it; PUT keys notifies the recipient', async () => {
+    const s = await mk(O);
+    const rid = s.channels[1].room_id as string;
+    const ownerWs = await connect(O.token, port); // connected AFTER the server exists, never emitted join-room
+    await call('PUT', `/rooms/${rid}/keys`, { keys: [{ user_id: O.id, version: 1, wrapped_key: 'k-o' }] }, O.token);
+    const m1Ws = await connect(M1.token, port);
+    await call('POST', '/servers/join', { invite_code: s.code }, M1.token);
+    expect(await ownerWs.waitFor('room-key-needed')).toEqual({ roomId: rid, userId: M1.id });
+    // a message from the newcomer reaches the owner although the owner never opened the channel
+    await call('POST', `/messages/${rid}`, { content: 'v1.1.a.b', key_version: 1 }, M1.token);
+    expect(await ownerWs.waitFor('new-message')).toBeTruthy();
+    await call('PUT', `/rooms/${rid}/keys`, { keys: [{ user_id: M1.id, version: 1, wrapped_key: 'k-m1' }] }, O.token);
+    expect(await m1Ws.waitFor('room-keys-updated')).toEqual({ roomId: rid, version: 1 });
+  });
+
+  test('leaving a server sends a single server-level removal, room-removed uses reason "server"', async () => {
+    const s = await mk(O, [M2]);
+    const w2 = await connect(M2.token, port);
+    await call('POST', `/servers/${s.id}/leave`, undefined, M2.token);
+    expect(await w2.waitFor('server-removed')).toEqual({ serverId: s.id, reason: 'left' });
+    expect((await w2.waitFor('room-removed')).reason).toBe('server');
+    expect(w2.has('room-removed', (d) => d.reason === 'kicked')).toBe(false);
+  });
+});

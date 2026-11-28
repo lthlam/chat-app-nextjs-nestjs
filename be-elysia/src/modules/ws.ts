@@ -47,11 +47,11 @@ async function handle(raw: any, userId: string, username: string, { e, d }: { e:
   if (e.startsWith('voice-')) return voiceHandle(raw, userId, e, d);
   switch (e) {
     case 'join-room':
-      if (!(await isMember(d.roomId, userId))) { hub.leave(raw, d.roomId); return hub.toSocket(raw, 'room-removed', { roomId: d.roomId, reason: 'kicked' }); }
+      if (!(await isMember(d.roomId, userId))) { hub.leave(raw, d.roomId); return hub.toSocket(raw, 'room-removed', { roomId: d.roomId, reason: 'not-member' }); }
       hub.join(raw, d.roomId);
       return markRoomDelivered(d.roomId, userId).catch((x) => console.error('Auto-delivery sync failed:', x));
     case 'send-message':
-      if (!(await isMember(d.roomId, userId))) { hub.leave(raw, d.roomId); return hub.toSocket(raw, 'room-removed', { roomId: d.roomId, reason: 'kicked' }); }
+      if (!(await isMember(d.roomId, userId))) { hub.leave(raw, d.roomId); return hub.toSocket(raw, 'room-removed', { roomId: d.roomId, reason: 'not-member' }); }
       return sendMessage({ ...d, senderId: userId });
     case 'message-delivered': return markDelivered(d.messageId, userId);
     case 'typing':

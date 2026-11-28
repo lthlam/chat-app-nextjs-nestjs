@@ -4,7 +4,9 @@ import { useMemo, useCallback } from 'react';
 import { useRoomList } from './RoomListContext';
 import { useChatStore } from '@/store/chatStore';
 import { FriendItem } from '@/features/friends/FriendItem';
+import { mutate } from 'swr';
 import { friendsApi, roomsApi } from '@/lib/api';
+import { PENDING_KEY } from '@/hooks/usePendingRequests';
 import { Dialog } from '@astryxdesign/core/Dialog';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { ListItem } from '@astryxdesign/core/List';
@@ -56,12 +58,17 @@ export function RoomListFriends() {
     }
   }, [rooms, markRoomAsRead, setCurrentRoomId, setTab, onRoomSelected, setRooms]);
 
+  // keep the SWR cache in step, otherwise a remount re-applies the stale list and the handled request reappears
+  const dropFromPendingCache = (requestId: string) =>
+    mutate(PENDING_KEY, (cur?: any[]) => (cur ?? []).filter((r) => String(r.id) !== String(requestId)), { revalidate: false });
+
   const handleAcceptRequest = async (requestId: string) => {
     try {
       const acceptedRequest = pendingRequests.find((request) => request.id === requestId);
       await friendsApi.acceptRequest(requestId);
 
       setPendingRequests(pendingRequests.filter((request) => request.id !== requestId));
+      dropFromPendingCache(requestId);
 
       if (acceptedRequest?.sender) {
         setFriends([...friends.filter((f) => f.id !== acceptedRequest.sender.id), acceptedRequest.sender]);
@@ -75,6 +82,7 @@ export function RoomListFriends() {
     try {
       await friendsApi.rejectRequest(requestId);
       setPendingRequests(pendingRequests.filter((r) => r.id !== requestId));
+      dropFromPendingCache(requestId);
     } catch (error) {
       console.error('Failed to reject request:', error);
     }

@@ -40,8 +40,9 @@ async function addMember(serverId: string, userId: string, role: 'member' | 'own
   const rids = await textRoomIds(serverId);
   if (rids.length) await db.insert(roomMembers).values(rids.map((room_id) => ({ room_id, user_id: userId }))).onConflictDoNothing();
   hub.toRoom(aud(serverId), 'member-joined', { serverId, user: await userOf(userId), role });
-  // existing members holding the room key wrap it for the newcomer (they PUT /rooms/:id/keys)
-  for (const r of rids) hub.toRoom(r, 'room-key-needed', { roomId: r, userId });
+  // existing members holding the room key wrap it for the newcomer (they PUT /rooms/:id/keys).
+  // Sent on the server audience: members who never opened a channel are not in its room, but are always in the audience.
+  for (const r of rids) hub.toRoom(aud(serverId), 'room-key-needed', { roomId: r, userId });
   for (const sock of hub.socketsOf(userId)) { hub.join(sock, aud(serverId)); for (const r of rids) hub.join(sock, r); }
 }
 async function removeMember(serverId: string, userId: string, reason: 'left' | 'kicked' | 'banned') {
@@ -49,13 +50,16 @@ async function removeMember(serverId: string, userId: string, reason: 'left' | '
   const rids = await textRoomIds(serverId);
   if (rids.length) await db.delete(roomMembers).where(and(inArray(roomMembers.room_id, rids), eq(roomMembers.user_id, userId)));
   leaveVoiceIf(userId, (sid) => sid === serverId);
-  for (const r of rids) notifyRemoved(r, userId, reason, null);
+  for (const r of rids) notifyRemoved(r, userId, 'server', null); // 'server': the client shows a single server-level notice
   for (const sock of hub.socketsOf(userId)) { hub.leave(sock, aud(serverId)); hub.toSocket(sock, 'server-removed', { serverId, reason }); }
   hub.toRoom(aud(serverId), 'member-left', { serverId, userId, reason });
 }
 // every connected socket of a user joins the audience room of each of their servers
 export const joinServerRooms = async (socket: any, userId: string) => {
-  for (const m of await db.select({ id: serverMembers.server_id }).from(serverMembers).where(eq(serverMembers.user_id, userId))) hub.join(socket, aud(m.id));
+  for (const m of await db.select({ id: serverMembers.server_id }).from(serverMembers).where(eq(serverMembers.user_id, userId))) {
+    hub.join(socket, aud(m.id));
+    for (const r of await textRoomIds(m.id)) hub.join(socket, r);
+  }
 };
 
 const Id = t.Object({ id: t.String(uuid) });
@@ -149,6 +153,10 @@ export const serversModule = new Elysia()
     await checkParent(params.id, body.parent_id);
     const server = await getServer(params.id);
     const channel = await db.transaction((tx) => mkChannel(tx, server, body));
+    if (channel.room_id) {
+      for (const m of await db.select({ id: serverMembers.user_id }).from(serverMembers).where(eq(serverMembers.server_id, params.id)))
+        for (const sock of hub.socketsOf(m.id)) hub.join(sock, channel.room_id);
+    }
     hub.toRoom(aud(params.id), 'channel-created', { channel });
     return channel;
   }, { params: Id, body: t.Object({ name: Name, type: Type, parent_id: t.Optional(t.String(uuid)), max_users: t.Optional(t.Integer({ minimum: 1, maximum: 8 })) }) })

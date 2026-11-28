@@ -17,6 +17,7 @@ const MessageSearchBar = dynamic(() => import('@/features/search/MessageSearchBa
 const PinnedMessagesList = dynamic(() => import('@/features/room/PinnedMessagesList').then(mod => mod.PinnedMessagesList), { ssr: false });
 const ForwardModal = dynamic(() => import('@/features/room/ForwardModal').then(mod => mod.ForwardModal), { ssr: false });
 import { useChatManager } from '@/hooks/useChatManager';
+import { KEYS_UPDATED } from '@/lib/chatCrypto';
 import { useMessageSearch } from '@/hooks/useMessageSearch';
 import { useRoomMembers } from '@/hooks/useRoomMembers';
 
@@ -89,6 +90,16 @@ export function ChatMessages() {
     setHasOlderMessages,
     setHasNewerMessages
   } = useChatManager(currentRoomId);
+
+  // A room key arrived after the messages were loaded (new member): reload so they decrypt without a page refresh.
+  useEffect(() => {
+    const onKeys = (e: Event) => {
+      const rid = (e as CustomEvent<{ roomId: string }>).detail?.roomId;
+      if (rid && rid === currentRoomId && useChatStore.getState().messages.some((m: any) => m.decrypt_failed)) loadLatest();
+    };
+    window.addEventListener(KEYS_UPDATED, onKeys);
+    return () => window.removeEventListener(KEYS_UPDATED, onKeys);
+  }, [currentRoomId, loadLatest]);
 
   const handleJumpToMessage = useCallback(async (targetMessageId?: string) => {
     if (!targetMessageId || !currentRoomId) return;

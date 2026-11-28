@@ -3,6 +3,7 @@ import * as e2 from '@/lib/e2ee';
 import { apiCall } from '@/lib/api';
 
 export const UNDECRYPTABLE = '🔒 Không thể giải mã tin nhắn';
+export const KEYS_UPDATED = 'e2ee-keys-updated';
 const WRAP_KEY = 'e2ee_wrap';
 
 type Me = { userId: string; priv: CryptoKey; pub: JsonWebKey };
@@ -163,8 +164,16 @@ export async function transformIn(ev: string, d: any) {
   switch (ev) {
     case 'new-message': case 'message-updated': case 'reaction-updated': return decryptMsg(d);
     case 'messages-seen': return d?.updatedMessages ? { ...d, updatedMessages: await decryptMsgs(d.updatedMessages, d.roomId) } : d;
-    case 'room-added': return decryptRoom(d);
+    // the payload is { room }: decrypt the room's last_message, otherwise the sidebar preview shows raw v1.x ciphertext
+    case 'room-added': return d?.room ? { ...d, room: await decryptRoom(d.room) } : decryptRoom(d);
     case 'room-key-rotated': if (d?.roomId) invalidateRoom(String(d.roomId)); return d;
+    // a key was wrapped for me (new member / re-added): drop the cache and let the UI re-decrypt what it already loaded
+    case 'room-keys-updated':
+      if (d?.roomId) {
+        invalidateRoom(String(d.roomId));
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(KEYS_UPDATED, { detail: { roomId: String(d.roomId) } }));
+      }
+      return d;
     default: return d;
   }
 }

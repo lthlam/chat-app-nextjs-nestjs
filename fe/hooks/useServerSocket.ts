@@ -44,7 +44,7 @@ export function useServerSocket(userId?: string) {
       'member-role-changed': (p) => S().setRole(p.serverId, p.userId, p.role),
       'server-removed': (p) => {
         S().removeServer(p.serverId);
-        toast(p.reason === 'banned' ? 'Bạn đã bị cấm khỏi máy chủ.' : p.reason === 'kicked' ? 'Bạn đã bị đuổi khỏi máy chủ.' : 'Máy chủ không còn khả dụng.', 'info');
+        toast(p.reason === 'banned' ? 'Bạn đã bị cấm khỏi máy chủ.' : p.reason === 'kicked' ? 'Bạn đã bị đuổi khỏi máy chủ.' : p.reason === 'left' ? 'Bạn đã rời máy chủ.' : 'Máy chủ không còn khả dụng.', p.reason === 'left' ? 'success' : 'info');
       },
       'voice-user-joined': (p) => S().voiceJoin(p.channelId, { user: p.user, muted: !!p.muted, deafened: !!p.deafened, server_muted: !!p.server_muted, screen: !!p.screen }),
       'voice-user-left': (p) => S().voiceLeave(p.channelId, p.userId),

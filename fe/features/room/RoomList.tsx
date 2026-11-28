@@ -52,12 +52,13 @@ export function RoomList({ onRoomSelected }: RoomListProps) {
   }, [roomsData, setRooms, setClearedAt]);
 
   useEffect(() => {
-    if (friendsData.length > 0) setFriends(friendsData);
-  }, [friendsData, setFriends]);
+    if (!isLoadingFriends) setFriends(friendsData);
+  }, [friendsData, isLoadingFriends, setFriends]);
 
   useEffect(() => {
-    if (pendingRequestsData.length > 0) setPendingRequests(pendingRequestsData);
-  }, [pendingRequestsData, setPendingRequests]);
+    // mirror the server list, including when it is empty (accepted/declined requests must not come back)
+    if (!isLoadingPending) setPendingRequests(pendingRequestsData);
+  }, [pendingRequestsData, isLoadingPending, setPendingRequests]);
 
   const isLoading = isLoadingRooms || isLoadingFriends || isLoadingPending;
 
