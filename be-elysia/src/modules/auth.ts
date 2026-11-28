@@ -21,9 +21,10 @@ const limit = (key: string) => {
 
 export const hash = (pw: string) => Bun.password.hash(pw, { algorithm: 'bcrypt', cost: 10 });
 
+// Behind a proxy (Render) the socket address is the proxy for everyone, so key the limit on the client IP from x-forwarded-for first.
 export const auth = new Elysia({ prefix: '/auth' })
   .use(jwtPlugin)
-  .onBeforeHandle(({ request, server }) => limit(server?.requestIP(request)?.address ?? request.headers.get('x-forwarded-for') ?? 'local'))
+  .onBeforeHandle(({ request, server }) => limit(request.headers.get('x-forwarded-for')?.split(',')[0].trim() || server?.requestIP(request)?.address || 'local'))
   .decorate('session', async (jwt: { sign: (p: any) => Promise<string> }, u: typeof users.$inferSelect) => ({
     access_token: await jwt.sign({ sub: u.id, email: u.email, username: u.username }),
     wrapped_private_key: u.wrapped_private_key, key_salt: u.key_salt, key_iv: u.key_iv, // also on user: FE reads user.*
